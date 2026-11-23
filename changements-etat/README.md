@@ -82,4 +82,4 @@ Testé dans Chrome et Firefox sans écran, tactile émulé. **Pas essayé sur un
 
 ## Licence
 
-Licence GNU GPL v3 (texte dans `LICENSE`, décision de l’enseignant du 20/11/2026). Auteur : M. VERHILLE Arnaud.
+Application de M. VERHILLE Arnaud, sous licence [GNU GPL version 3 ou ultérieure](LICENSE).

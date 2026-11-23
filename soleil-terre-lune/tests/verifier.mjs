@@ -11,6 +11,8 @@
 //   - valeurs numériques (durées du jour, hauteurs du Soleil à midi, distance Terre-Soleil,
 //     fraction éclairée à 0°, 90°, 180°, 270°) et valeurs affichées dans le panneau ;
 //   - « axe non incliné » : 12 h 00 de jour partout, toute l'année ;
+//   - pôles de l'axe dans les deux vues : direction fixe sur l'orbite, inclinaison apparente
+//     inversée dans la vue de côté aux solstices, verticale sous l'hypothèse à 0° ;
 //   - saisons : jour de chaque équinoxe et solstice (raccourcis) annoncé comme tel, avec la saison
 //     qui commence (« solstice de juin : début de l’hiver » à Saint-Denis), saison suivante le
 //     lendemain ; repères des phases du cours ; consignes visibles sans faire défiler le panneau ;
@@ -259,11 +261,28 @@ async function scenarioChrome(nav, srv) {
     const libelles = await page.ev(`[...document.querySelectorAll('#p-saisons [data-evenement]')].map(b=>b.textContent)`);
     verifier(`${nav.nom} : raccourcis aux dates des équinoxes et solstices du modèle (${libelles.join(', ')})`, JSON.stringify(libelles) === JSON.stringify(['20 mars', '21 juin', '23 sept.', '22 déc.']), libelles);
     const lireS = () => page.ev(`({d:__txt('sa-date-txt'),sd:__txt('sa-d-sd'),pa:__txt('sa-d-pa'),hsd:__txt('sa-h-sd'),hpa:__txt('sa-h-pa'),ssd:__txt('sa-s-sd'),spa:__txt('sa-s-pa'),dist:__txt('sa-distance')})`);
+    const lireAxes = () => page.ev(`(()=> {
+      const {Dessin, app, parties} = STL;
+      const toile = document.createElement('canvas');
+      toile.width = app.w; toile.height = app.h;
+      const etiquette = Dessin.etiquette, poles = [];
+      Dessin.etiquette = (ctx, texte, x, y, options) => {
+        if (texte === 'N' || texte === 'S') poles.push({texte, x, y});
+        return etiquette(ctx, texte, x, y, options);
+      };
+      try { parties.saisons.dessiner(toile.getContext('2d'), app.w, app.h); }
+      finally { Dessin.etiquette = etiquette; }
+      return [poles.slice(0, 2), poles.slice(2)].map(([nord, sud]) =>
+        nord?.texte === 'N' && sud?.texte === 'S' && nord.y < sud.y
+          ? Math.atan2(nord.x - sud.x, sud.y - nord.y) * 180 / Math.PI : null);
+    })()`);
     await tap('#p-saisons [data-evenement="1"]');
+    const axesJuin = await lireAxes();
     let t = await lireS();
     verifier(`${nav.nom} : « 21 juin » au doigt → ${t.ssd} / ${t.spa} ; ${t.sd} / ${t.pa}, ${t.hsd} / ${t.hpa}, ${t.dist}`, t.d === '21 juin' && t.ssd === 'solstice de juin : début de l’hiver' && t.spa === 'solstice de juin : début de l’été' &&
       t.sd === '10 h 44' && t.pa === '15 h 58' && t.hsd === '45,7° (vers le nord)' && t.hpa === '64,5° (vers le sud)' && /^152,0 millions de km$/.test(t.dist), t);
     await tap('#p-saisons [data-evenement="3"]');
+    const axesDecembre = await lireAxes();
     t = await lireS();
     verifier(`${nav.nom} : « 22 déc. » → ${t.ssd} / ${t.spa} ; ${t.sd} / ${t.pa}`, t.d === '22 décembre' && t.ssd === 'solstice de décembre : début de l’été' && t.spa === 'solstice de décembre : début de l’hiver' &&
       t.sd === '13 h 16' && t.pa === '8 h 02' && t.hsd === '87,5° (vers le sud)', t);
@@ -281,6 +300,11 @@ async function scenarioChrome(nav, srv) {
       zero.push(await page.ev(`[__txt('sa-d-sd'),__txt('sa-d-pa'),__txt('sa-h-sd'),__txt('sa-h-pa')]`));
     }
     verifier(`${nav.nom} : hypothèse « axe non incliné » cochée au doigt → 12 h 00 partout, hauteur constante`, zero.every(z => z[0] === '12 h 00' && z[1] === '12 h 00' && z[2] === '69,1° (vers le nord)' && z[3] === '41,1° (vers le sud)'), zero);
+    const axesVerticaux = await lireAxes();
+    verifier(`${nav.nom} : les deux pôles sont repérés dans chaque vue ; l’axe garde sa direction sur l’orbite, bascule aux solstices dans la vue de côté et se redresse à 0°`,
+      axesJuin[0] > 20 && Math.abs(axesJuin[0] - axesDecembre[0]) < 1e-6 &&
+      axesJuin[1] < -23 && axesDecembre[1] > 23 && axesVerticaux.every(angle => angle === 0),
+      {juin: axesJuin, decembre: axesDecembre, hypothese: axesVerticaux});
     await tap('#sa-hypothese');
     // glisser la Terre sur l'orbite (vers la position de septembre, en bas)
     const g = await page.ev(`(()=>{const g=STL.parties.saisons.geo();return g;})()`);
@@ -329,14 +353,14 @@ async function scenarioChrome(nav, srv) {
   // 4 bis. Saisons à 360×640 : étiquette de mois masquée près de la Terre
   {
     const page = await nav.ouvrir(srv.base + '/index.html#saisons', 360, 640, {tactile: true, dpr: 2});
-    // aucun mois écrit ne touche le disque de la Terre, l'étiquette « Terre » ni le « N » de l'axe
+    // Aucun mois écrit ne touche le globe, l'étiquette « Terre » ou les repères « N » et « S ».
     const lire = `(async()=>{await __image();const g=STL.parties.saisons.geo();
       const chocs=g.moisEcrits.filter(m=>g.obstacles.some(([x,y,dx,dy])=>Math.abs(m.x-x)<m.dx+dx&&Math.abs(m.y-y)<m.dy+dy)).map(m=>m.nom);
       return {masques:g.moisMasques,chocs};})()`;
     const juin = await page.ev(lire);
     await page.ev(`(document.querySelector('#p-saisons [data-evenement="3"]').click(),true)`);
     const dec = await page.ev(lire);
-    verifier(`${nav.nom} 360×640 : aucun mois ne touche la Terre, « Terre » ou « N » (masqués le 21 juin : ${juin.masques.join(', ')} ; le 22 déc. : ${dec.masques.join(', ')})`,
+    verifier(`${nav.nom} 360×640 : aucun mois ne touche le globe, « Terre », « N » ou « S » (masqués le 21 juin : ${juin.masques.join(', ')} ; le 22 déc. : ${dec.masques.join(', ')})`,
       juin.chocs.length === 0 && dec.chocs.length === 0 && dec.masques.includes('déc.') && juin.masques.length <= 4 && dec.masques.length <= 4, {juin, dec});
     await page.fermer();
   }

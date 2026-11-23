@@ -132,7 +132,7 @@ Les fichiers convertis sont placés dans le dossier **videos/**.
 
 ## 📄 Licence
 
-Le projet est sous licence [GNU General Public License v2.0](LICENSE).  
+Le projet est sous licence [GNU GPL version 3 ou ultérieure](../LICENSE).
 Cette licence vous offre la liberté de partager et de modifier le logiciel.
 
 ---

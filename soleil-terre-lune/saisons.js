@@ -30,7 +30,7 @@
 
   function dessinerOrbite(ctx, v) {
     D.cadreVue(ctx, v);
-    const cx = v.x + v.w / 2, cy = v.y + v.h / 2 + 12;
+    const cx = v.x + v.w / 2, cy = v.y + v.h / 2 + 8;
     const R = Math.max(40, Math.min(v.w / 2 - 62, (v.h / 2 - 46) / (Math.sin(ELEV) + 0.2)));
     const rE = Math.max(9, Math.min(22, R * 0.085)), rS = Math.max(13, Math.min(38, R * 0.15));
     const ecran = P => [cx + P[1] * R, cy + P[0] * Math.sin(ELEV) * R - P[2] * Math.cos(ELEV) * R];
@@ -39,29 +39,24 @@
     ctx.beginPath();
     for (let n = 1; n <= 366; n += 1) { const [X, Y] = ecran(positionTerre(n)); n === 1 ? ctx.moveTo(X, Y) : ctx.lineTo(X, Y); }
     ctx.closePath(); ctx.stroke();
-    // Terre : position, étiquette « Terre » et bout de l'axe « N » (pour ne pas y poser un mois)
+    // Réserver la place du globe, de son nom et des deux repères de l'axe.
     const PT = positionTerre(etat.n);
-    const [tx, ty] = ecran(PT), yT = ty + rE + 12;
-    const av = vueOblique(axe()), la = Math.hypot(av[0], av[1]) || 1;
-    const nx = tx + av[0] * rE * 1.8 + av[0] / la * 10, ny = ty - av[1] * rE * 1.8 - av[1] / la * 10;
-    // mois (une étiquette trop proche de la Terre, de « Terre » ou du « N » n'est pas écrite)
+    const [ex, ey] = ecran(PT), xTerre = ex - rE - 9;
+    const poles = projeterAxe(ex, ey, rE, vueOblique(axe()), 1.8);
+    ctx.font = D.police(12);
+    const demiNom = ctx.measureText('Terre').width / 2;
+    const obstacles = [[ex, ey, rE + 5, rE + 3], [xTerre - demiNom, ey, demiNom + 4, 9],
+      ...poles.map(p => [...p.etiquette, 8, 9])];
     const t = Math.max(10, Math.min(12.5, R / 16));
     const masques = [], ecrits = [];
-    let obstacles = [];
+    ctx.font = D.police(t);
     for (let m = 0; m < 12; m++) {
       const P = positionTerre(A.jourDeDate(m, 1));
       const [X0, Y0] = ecran(P);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.6)'; ctx.beginPath(); ctx.arc(X0, Y0, 2, 0, 2 * Math.PI); ctx.fill();
       const [X, Y] = ecran(V.mul(P, 1 + 18 / R + 0.08));
-      ctx.font = D.police(t);
       const dl = ctx.measureText(A.MOIS_COURT[m]).width / 2;
-      // chevauchement de rectangles (demi-largeur, demi-hauteur) : disque de la Terre, étiquettes « Terre » et « N »
-      ctx.font = D.police(12);
-      const dT = ctx.measureText('Terre').width / 2 + 4;
-      ctx.font = D.police(t);
-      obstacles = [[tx, ty, rE, rE], [tx, yT, dT, 7], [nx, ny, 5, 7]];
-      const touche = (x, y, dx, dy) => Math.abs(X - x) < dl + dx && Math.abs(Y - y) < t * 0.45 + dy;
-      const gene = touche(tx, ty, rE + 5, rE + 3) || touche(tx, yT, dT, 9) || touche(nx, ny, 7, 9);
+      const gene = obstacles.some(([x, y, dx, dy]) => Math.abs(X - x) < dl + dx && Math.abs(Y - y) < t * 0.45 + dy);
       if (gene) { masques.push(A.MOIS_COURT[m]); continue; }
       ecrits.push({nom: A.MOIS_COURT[m], x: X, y: Y, dx: dl, dy: t * 0.45});
       D.etiquette(ctx, A.MOIS_COURT[m], X, Y, {taille: t, fond: false, couleur: C.texteDoux});
@@ -71,37 +66,58 @@
     const [a1, b1] = ecran(V.mul(positionTerre(255), 0.9)), [a2, b2] = ecran(V.mul(positionTerre(275), 0.9));
     D.fleche(ctx, a1, b1, a2, b2, 8);
 
-    const P = positionTerre(etat.n);
-    const [ex, ey] = ecran(P);
     geo = {cx, cy, R, ex, ey, rE, moisMasques: masques, moisEcrits: ecrits, obstacles};
     const terre = () => {
-      const s = vueOblique(V.norme(V.mul(P, -1)));
+      const s = vueOblique(V.norme(V.mul(PT, -1)));
       D.sphere(ctx, ex, ey, rE, s, C.terreJour, C.terreNuit, 'rgba(255,255,255,0.6)');
-      dessinerAxe(ctx, ex, ey, rE, vueOblique(axe()), 1.8, 'N');
+      dessinerAxe(ctx, poles, rE, 11);
     };
-    if (P[0] < 0) terre();
+    if (PT[0] < 0) terre();
     D.soleil(ctx, cx, cy, rS);
-    if (P[0] >= 0) terre();
-    const yS = cy + rS + 12;
-    if (Math.abs(ex - cx) > 70 || Math.abs(yT - yS) > 18) D.etiquette(ctx, 'Soleil', cx, yS, {taille: 12, couleur: '#ffe39a'});
-    D.etiquette(ctx, 'Terre', ex, yT, {taille: 12});
+    if (PT[0] >= 0) terre();
+    D.etiquette(ctx, 'Soleil', cx, cy + rS + 12, {taille: 12, couleur: '#ffe39a'});
+    D.etiquette(ctx, 'Terre', xTerre, ey, {taille: 12, align: 'right'});
     D.titreVue(ctx, v, 'La Terre autour du Soleil');
     D.etiquette(ctx, etat.incline ? 'Axe de la Terre incliné de 23,5°' : 'Hypothèse : axe non incliné (0°)', v.x + 8, v.y + v.h - 14,
       {taille: 12, align: 'left', couleur: etat.incline ? C.texteDoux : '#ffd27a'});
     D.pasALEchelle(ctx, v);
   }
 
-  // Axe de rotation (a : direction du pôle Nord en coordonnées de vue), partie cachée non dessinée
-  function dessinerAxe(ctx, x, y, r, a, long, etiquettes) {
+  // La projection du pôle est à r·l du centre. Si le pôle est derrière le globe,
+  // la prolongation ne redevient visible qu'au bord du disque, à la distance r.
+  function projeterAxe(x, y, r, a, longueur) {
     const l = Math.hypot(a[0], a[1]);
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.5, r / 12);
-    for (const k of [1, -1]) {
-      const tip = [x + k * a[0] * r * long, y - k * a[1] * r * long];
-      const devant = k * a[2] >= 0;
-      const depart = devant ? [x, y] : (l * long > 1 ? [x + k * a[0] / l * r, y - k * a[1] / l * r] : null);
-      if (depart) { ctx.beginPath(); ctx.moveTo(depart[0], depart[1]); ctx.lineTo(tip[0], tip[1]); ctx.stroke(); }
-      if (etiquettes && (k > 0 || etiquettes !== 'N')) D.etiquette(ctx, k > 0 ? 'N' : 'S', tip[0] + k * a[0] / (l || 1) * 10, tip[1] - k * a[1] / (l || 1) * 10, {taille: etiquettes === 'N' ? 11 : 13, gras: true});
+    const point = d => [x + d * a[0] / l, y - d * a[1] / l];
+    return [1, -1].map(k => {
+      const visible = k * a[2] >= 0;
+      return {nom: k > 0 ? 'N' : 'S', visible,
+        depart: point(k * r * (visible ? l : 1)),
+        bout: point(k * r * l * longueur),
+        etiquette: point(k * (r * l * longueur + 9))};
+    });
+  }
+
+  function dessinerAxe(ctx, poles, r, taille) {
+    const segment = (p, q) => {
+      ctx.beginPath(); ctx.moveTo(...p); ctx.lineTo(...q); ctx.stroke();
+    };
+    const couleur = '#e1d7ff';
+    ctx.save();
+    ctx.lineWidth = Math.max(1.5, Math.min(3, r / 20));
+    ctx.strokeStyle = 'rgba(225,215,255,0.73)';
+    ctx.setLineDash([3, 4]);
+    segment(poles[0].depart, poles[1].depart);
+    ctx.setLineDash([]);
+    ctx.strokeStyle = couleur;
+    for (const p of poles) {
+      segment(p.depart, p.bout);
+      if (p.visible) {
+        ctx.fillStyle = couleur;
+        ctx.beginPath(); ctx.arc(...p.depart, ctx.lineWidth * 1.25, 0, 2 * Math.PI); ctx.fill();
+      }
+      D.etiquette(ctx, p.nom, ...p.etiquette, {taille, gras: true, couleur});
     }
+    ctx.restore();
   }
 
   function dessinerCote(ctx, v) {
@@ -150,7 +166,7 @@
       }
     }
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.2; ctx.stroke();
-    dessinerAxe(ctx, cx, cy, r, vue(a), 1.3, true);
+    dessinerAxe(ctx, projeterAxe(cx, cy, r, vue(a), 1.3), r, 13);
     D.titreVue(ctx, v, 'La Terre vue de côté');
     D.etiquette(ctx, A.texteDate(etat.n), v.x + 8, v.y + v.h - 14, {taille: 13, align: 'left', gras: true});
     D.pasALEchelle(ctx, v);

@@ -15,6 +15,8 @@ L’app ne donne jamais la conclusion : chaque partie a un bouton « Consignes �
 
 Commandes : doigt ou souris (glisser la Terre, la Lune), flèches du clavier (pas en avant ou en arrière, Maj : grand pas), barre d’espace (lecture/pause). L’animation s’arrête quand l’onglet est caché ou que l’app sort de l’écran. Dans le cadre d’un cours, un doigt posé ailleurs que sur un objet à déplacer fait défiler la page.
 
+Dans « Saisons », les repères N et S indiquent les pôles. La partie de l’axe masquée par le globe est en pointillés. Dans la vue de côté, le Soleil reste à gauche et l’inclinaison apparente de l’axe varie avec la date.
+
 ## Sources des valeurs numériques
 
 - Position et distance du Soleil : algorithme « Approximate Solar Coordinates » de l’U.S. Naval Observatory (Astronomical Almanac, basse précision), année 2027. Déclinaison : sin δ = sin ε · sin L.
@@ -41,6 +43,6 @@ Test : `node tests/verifier.mjs` (Chrome sans écran) ; `node --experimental-web
 
 ## Licence et inspiration
 
-Licence : GNU GPL v3 ou ultérieure. Auteur : M. VERHILLE Arnaud, collège Thérésien Cadet (La Réunion).
+Application de M. VERHILLE Arnaud, collège Thérésien Cadet (La Réunion), sous licence [GNU GPL version 3 ou ultérieure](../LICENSE).
 
 Inspiration : idée des animations Flash « Eclipse », « Test_phases » et « Test_saisons » de sciences.colleges.free.fr ; aucun code ni dessin repris.
