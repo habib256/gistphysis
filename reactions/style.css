@@ -1,0 +1,196 @@
+:root {
+    color-scheme: light;
+    --ink: #142d40;
+    --muted: #486071;
+    --line: #cad9e1;
+    --blue: #12536b;
+    --pale: #edf6f8;
+    --good: #176046;
+    --bad: #8a361d;
+    font: 100%/1.5 system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+    margin: 0;
+    color: var(--ink);
+    background: linear-gradient(180deg, #e5f1f4 0, #f4f7f8 26rem);
+}
+
+main {
+    max-width: 74rem;
+    margin: 0 auto;
+    padding: clamp(.75rem, 4vw, 3rem);
+}
+
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { line-height: 1.15; }
+h1 { max-width: 25ch; font-size: clamp(1.7rem, 4.5vw, 3.35rem); letter-spacing: -.045em; }
+h2 { font-size: clamp(1.25rem, 2.2vw, 1.65rem); letter-spacing: -.025em; }
+h3 { font-size: 1.05rem; }
+
+.page-heading {
+    margin-bottom: clamp(1.15rem, 4vw, 2.5rem);
+    padding-block: .35rem;
+}
+
+.menu-intro { max-width: 68ch; margin-top: .65rem; color: var(--muted); }
+
+.card {
+    min-width: 0;
+    padding: clamp(.875rem, 3vw, 1.625rem);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 .2rem .9rem #142d400b;
+}
+
+button {
+    min-height: 44px;
+    padding: .55rem .95rem;
+    border: 1px solid var(--blue);
+    border-radius: .625rem;
+    color: #fff;
+    background: var(--blue);
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+button:hover { background: #103e53; }
+button.secondary { color: var(--blue); background: #fff; border-color: var(--line); }
+button.secondary:hover { background: var(--pale); }
+:focus-visible { outline: 3px solid #a34112; outline-offset: 3px; }
+
+.levels {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .75rem;
+    margin-block: 1rem 1.5rem;
+}
+
+button.level {
+    display: flex;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: .25rem;
+    padding: .85rem;
+    border-color: var(--line);
+    color: var(--muted);
+    background: var(--pale);
+    font-weight: 450;
+    text-align: left;
+}
+
+button.level:hover { border-color: var(--blue); background: #e0eef4; }
+.level-name { color: var(--blue); font-size: 1.125rem; font-weight: 700; }
+
+.example {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .65rem 1.75rem;
+    padding-top: 1.2rem;
+    border-top: 1px solid var(--line);
+}
+
+.example div > p { margin-top: .35rem; color: var(--muted); }
+.example-equation { font-size: clamp(1rem, 2.2vw, 1.4rem); white-space: nowrap; }
+.example-equation strong { color: var(--blue); }
+.example-equation span { margin-inline: .2em; }
+
+.quiz-header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .55rem 1rem;
+    margin-bottom: 1rem;
+}
+
+.quiz-header > div { margin-right: auto; }
+.quiz-header .level-name { font-size: .875rem; margin-bottom: .25rem; }
+.score { color: var(--blue); font-weight: 700; font-variant-numeric: tabular-nums; }
+.quiz-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(15.5rem, 1fr); align-items: start; gap: .85rem; }
+.reaction-description { font-weight: 650; }
+
+.equation {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: .65rem;
+    margin-top: .875rem;
+}
+
+.equation fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: .55rem .7rem .75rem;
+    border: 1px solid var(--line);
+    border-radius: .7rem;
+    background: #f7fafb;
+}
+
+.equation legend { padding-inline: .25rem; color: var(--muted); font-size: .875rem; font-weight: 600; }
+.equation-side { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .4rem; color: var(--ink); }
+.equation-term { display: inline-flex; align-items: baseline; gap: 0; white-space: nowrap; font-size: 1.16rem; font-weight: 600; }
+.equation-plus, .equation-arrow { color: var(--muted); }
+.equation-arrow { font-size: 1.4rem; font-weight: 700; }
+.equation-term sub, .example-equation sub { font-size: .7em; }
+
+.coeff-input {
+    width: 2.95rem;
+    min-height: 44px;
+    margin-right: .35rem;
+    padding: .15rem .25rem;
+    border: 1px solid #76929f;
+    border-radius: .4rem;
+    color: var(--blue);
+    background: #fff;
+    font: inherit;
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.coeff-input::placeholder { color: var(--muted); opacity: 1; }
+.coeff-input[aria-invalid="true"] { border: 2px solid var(--bad); }
+.coeff-input:read-only { border-color: var(--line); background: var(--pale); }
+
+.instruction { margin-top: .65rem; color: var(--muted); font-size: .9rem; }
+.feedback { min-height: 1.5em; margin-block: .75rem; font-weight: 650; }
+.feedback:empty { margin-block: .75rem 0; min-height: 0; }
+.feedback[data-statut="essayer"] { color: var(--bad); }
+.feedback[data-statut="reussi"] { color: var(--good); }
+.feedback[data-statut="corrige"] { color: var(--blue); }
+
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.atom-panel h2 { margin-bottom: .75rem; }
+.atom-panel table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; text-align: center; }
+.atom-panel td, .atom-panel th { padding: .5rem .25rem; border-bottom: 1px solid var(--line); }
+.atom-panel thead { color: var(--muted); background: var(--pale); }
+.atom-panel tbody th { font-weight: 700; }
+.atom-panel tbody tr:last-child > * { border-bottom: 0; }
+.atom-panel [data-etat="egal"] td:last-child { color: var(--good); font-weight: 650; }
+.atom-panel [data-etat="different"] td:last-child { color: var(--bad); font-weight: 650; }
+#end p { margin-block: .65rem 1rem; }
+
+@media (max-width: 52rem) {
+    .quiz-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 36rem) {
+    .page-heading { margin-bottom: .8rem; }
+    h1 { max-width: none; }
+    main:has(#quiz:not([hidden])) h1 { font-size: 1.2rem; }
+    .quiz-header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .45rem; margin-bottom: .65rem; }
+    .quiz-header h2 { font-size: 1rem; }
+    .quiz-header .score { font-size: .875rem; white-space: nowrap; }
+    #change-level { padding-inline: .65rem; font-size: .875rem; }
+    .levels { grid-template-columns: minmax(0, 1fr); }
+    .equation { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+    .equation fieldset { padding-block: .3rem .55rem; }
+    .equation-arrow { justify-self: center; line-height: 1; transform: rotate(90deg); }
+    .atom-panel td, .atom-panel th { padding-block: .375rem; }
+}

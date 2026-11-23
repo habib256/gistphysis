@@ -25,6 +25,8 @@
 //      négatif, aucune case d'eau trop pleine, aucun air plus chaud que la source la plus chaude,
 //      masse conservée.
 //  10. Bilan d'énergie de l'expérience de fusion, pertes coupées.
+//  11. Vases communicants : niveaux, canal d'une case, vases séparés ou fermés, cascade.
+//  12. Brume, pluie et givre : conduction et convection de l'air sans perte d'énergie.
 
 import {createRequire} from 'node:module';
 const require = createRequire(import.meta.url);
@@ -317,6 +319,92 @@ if (partie(10, 'Bilan d’énergie de l’expérience de fusion, pertes coupées
     for (let k = 1; k <= 30 * 600; k++) { monde.avancer(); if (k % 600 === 0) pire = Math.max(pire, Math.abs(monde.energie() - E0 - P * k) / (P * k)); }
     verifier(`fusion 150 g, plaque ${niv}, pertes coupées, 30 min (${monde.compteurs.bulles} bulles) : l’énergie gagnée est celle que donne la plaque, à ${r(100 * pire, 2)} % près (au plus 0,5 %)`, pire <= 0.005);
   }
+}
+
+// ---------------------------------------------------------------- 11. Vases communicants
+if (partie(11, 'Vases communicants dans le bac à sable')) {
+  const nx = 38, ny = 31;
+  const colonne = (monde, x) => {
+    let y = 0;
+    while (y < ny && monde.typ[y * nx + x] !== EAU) y++;
+    return y === ny ? 0 : ny - y - 1 + Math.min(1, monde.m[y * nx + x]);
+  };
+  function vases(ouvert, couvercle = false) {
+    const {monde} = SC.bacASable(nx, ny, 20, {vide: true});
+    monde.rectangle(4, 3, 4, 28, VERRE, 20);
+    monde.rectangle(32, 3, 32, 28, VERRE, 20);
+    monde.rectangle(4, 28, 32, 28, VERRE, 20);
+    monde.rectangle(15, 3, 15, ouvert ? 26 : 27, VERRE, 20);
+    if (couvercle) monde.rectangle(16, 19, 31, 19, VERRE, 20);
+    monde.rectangle(5, 8, 14, 27, EAU, 24);
+    monde.rectangle(16, 24, 31, 27, EAU, 16);
+    if (ouvert) monde.rectangle(15, 27, 15, 27, EAU, 20);
+    return monde;
+  }
+  const monde = vases(true);
+  const niveaux = () => [colonne(monde, 8), colonne(monde, 22)];
+  const avant = niveaux(), energie = monde.energie(), masse = monde.masses().total;
+  for (let k = 0; k < 30; k++) monde.equilibrerVases();
+  verifier('le passage submergé transporte l’eau et sa chaleur sans perdre de masse ni d’énergie',
+    niveaux()[1] > avant[1] && Math.abs(monde.energie() - energie) < 1e-8 && Math.abs(monde.masses().total - masse) < 1e-9);
+  for (let k = 0; k < 800; k++) monde.avancer();
+  const apres = niveaux();
+  verifier('les deux branches de largeurs différentes s’équilibrent à une case près',
+    apres[0] < avant[0] - 3 && apres[1] > avant[1] + 3 && Math.abs(apres[0] - apres[1]) <= 1.05 &&
+    Math.abs(monde.masses().total - masse) < 1e-8, {avant, apres});
+
+  {
+    const {monde} = SC.bacASable(nx, ny, 20, {vide: true});
+    monde.rectangle(7, 7, 7, 19, VERRE, 20);
+    monde.rectangle(9, 7, 9, 17, VERRE, 20);
+    monde.rectangle(11, 7, 11, 19, VERRE, 20);
+    monde.rectangle(7, 19, 11, 19, VERRE, 20);
+    monde.rectangle(8, 18, 10, 18, EAU, 20);
+    monde.rectangle(8, 14, 8, 17, EAU, 24);
+    monde.rectangle(10, 16, 10, 17, EAU, 16);
+    monde.rectangle(10, 15, 10, 15, EAU, 16, {m: 0.4});
+    const E0 = monde.energie(), M0 = monde.masses().total;
+    const avant = colonne(monde, 8) - colonne(monde, 10);
+    monde.equilibrerVases();
+    const apres = colonne(monde, 8) - colonne(monde, 10);
+    verifier('les surfaces à demi remplies s’équilibrent aussi entre deux lignes voisines',
+      avant > 1.5 && Math.abs(apres - 1) < 1e-9 && Math.abs(monde.energie() - E0) < 1e-9 &&
+      Math.abs(monde.masses().total - M0) < 1e-9, {avant, apres});
+  }
+  for (const [nom, situation] of [['une paroi sans passage', vases(false)], ['un vase fermé à l’air', vases(true, true)]]) {
+    const avant = [colonne(situation, 8), colonne(situation, 22)];
+    for (let k = 0; k < 70; k++) situation.equilibrerVases();
+    const apres = [colonne(situation, 8), colonne(situation, 22)];
+    verifier(`les niveaux n’évoluent pas sous la correction de pression avec ${nom}`, apres.every((n, i) => n === avant[i]), {avant, apres});
+  }
+  {
+    const {monde} = SC.bacASable(nx, ny, 20, {vide: true});
+    monde.rectangle(4, 8, 15, 16, EAU, 20);
+    monde.rectangle(4, 17, 14, 17, VERRE, 20);
+    monde.rectangle(15, 17, 15, 26, EAU, 20);
+    monde.rectangle(16, 24, 31, 27, EAU, 20);
+    monde.rectangle(12, 21, 12, 28, VERRE, 20);
+    const avant = colonne(monde, 22);
+    for (let k = 0; k < 70; k++) monde.equilibrerVases();
+    verifier('une cascade ne transmet pas la pression entre deux surfaces', colonne(monde, 22) === avant);
+  }
+}
+
+// ---------------------------------------------------------------- 12. Chaleur de l'air humide
+if (partie(12, 'Chaleur de l’air avec brume, pluie et givre')) {
+  const {monde} = SC.bacASable(1, 3, 20, {vide: true});
+  const {T, v, d, p, c} = monde;
+  monde.r.relaxAir = 0; monde.alea = () => 0;
+  T[0] = 5; T[1] = 20; T[2] = 50;
+  v[2] = 0.06; d[2] = 0.1; p[1] = 0.15; c[0] = 0.05;
+  const E0 = monde.energie(), M0 = monde.masses().total;
+  monde.chaleur();
+  verifier('la conduction transmet de la chaleur entre les cases d’air sans en créer',
+    T[0] > 5 && T[2] < 50 && Math.abs(monde.energie() - E0) < 1e-9, {T: [...T], ecart: monde.energie() - E0});
+  monde.convection();
+  verifier('la convection emporte la brume et la vapeur ; la pluie et le givre gardent leur place et l’énergie totale est conservée',
+    v[1] === 0.06 && d[1] === 0.1 && p[1] === 0.15 && c[0] === 0.05 && Math.abs(monde.energie() - E0) < 1e-9 &&
+    Math.abs(monde.masses().total - M0) < 1e-9, {T: [...T], ecart: monde.energie() - E0});
 }
 
 console.log(echecs.length ? '\n' + echecs.length + ' échec(s) : ' + echecs.join(' | ') : '\nTout est vérifié.');

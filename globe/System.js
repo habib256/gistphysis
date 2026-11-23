@@ -1,120 +1,85 @@
-import { createPlanet, createOrbitingPlanet } from './planet.js';
+import { creerAstre } from './planet.js';
 
-/**
- * Fonction utilitaire pour créer un tracé d'orbite.
- * @param {number} orbitRadius - Le rayon de l'orbite.
- * @param {THREE.Vector3} orbitCenter - Le centre de l'orbite.
- * @param {number} [segments=64] - Le nombre de segments pour définir la finesse du cercle.
- * @param {number} [color=0xffffff] - La couleur du tracé.
- * @returns {THREE.LineLoop} Le tracé représentant l'orbite.
- */
-function createOrbitPath(orbitRadius, orbitCenter, segments = 64, color = 0xffffff) {
-    const points = [];
-    for (let i = 0; i <= segments; i++) {
-        const theta = (i / segments) * 2 * Math.PI;
-        points.push(new THREE.Vector3(
-            orbitCenter.x + orbitRadius * Math.cos(theta),
-            orbitCenter.y,
-            orbitCenter.z + orbitRadius * Math.sin(theta)
-        ));
-    }
-    const geometry = new THREE.BufferGeometry().setFromPoints(points);
-    const material = new THREE.LineBasicMaterial({ color: color });
-    return new THREE.LineLoop(geometry, material);
+// Distances et rayons affichés comprimés séparément pour garder les astres visibles.
+// Diamètres, périodes, excentricités et inclinaisons d'après la fiche planétaire NASA/NSSDCA.
+const donneesPlanetes = [
+    { id: 'mercury', nom: 'Mercure', texture: 'mercury.jpg', couleur: '#bcb6ad', rayon: 1.04, distance: 25, ua: 0.387, diametre: 4879, periode: 87.97, rotation: 58.65, excentricite: 0.206, inclinaison: 7, azimut: 0.45, angle: 3.9, type: 'Planète rocheuse' },
+    { id: 'venus', nom: 'Vénus', texture: 'venus.jpg', couleur: '#eed49c', rayon: 1.77, distance: 41, ua: 0.723, diametre: 12104, periode: 224.70, rotation: 243.02, excentricite: 0.007, inclinaison: 3.4, inclinaisonAxe: 177.4, azimut: 1.1, angle: 1.7, type: 'Planète rocheuse' },
+    { id: 'earth', nom: 'Terre', texture: 'fullmapb.jpg', relief: 'bump.jpg', couleur: '#8dc9ff', rayon: 1.84, distance: 58, ua: 1, diametre: 12756, periode: 365.25, rotation: 0.99727, excentricite: 0.017, inclinaison: 0, inclinaisonAxe: 23.4, azimut: 0, angle: 0.52, type: 'Planète rocheuse' },
+    { id: 'mars', nom: 'Mars', texture: 'mars.png', couleur: '#f3aa84', rayon: 1.3, distance: 80, ua: 1.524, diametre: 6792, periode: 686.98, rotation: 1.026, excentricite: 0.094, inclinaison: 1.8, inclinaisonAxe: 25.2, azimut: 1.5, angle: 3.4, type: 'Planète rocheuse' },
+    { id: 'jupiter', nom: 'Jupiter', texture: 'jupiter.jpg', couleur: '#e9bc9d', rayon: 6.2, distance: 119, ua: 5.204, diametre: 142984, periode: 4331, rotation: 0.4125, excentricite: 0.049, inclinaison: 1.3, inclinaisonAxe: 3.1, azimut: 1.75, angle: 4.53, type: 'Géante gazeuse' },
+    { id: 'saturn', nom: 'Saturne', texture: 'saturn.jpg', couleur: '#f2d4a7', rayon: 5.35, distance: 162, ua: 9.572, diametre: 120536, periode: 10747, rotation: 0.4458, excentricite: 0.052, inclinaison: 2.5, inclinaisonAxe: 26.7, azimut: 1.96, angle: 0.59, type: 'Géante gazeuse' },
+    { id: 'uranus', nom: 'Uranus', texture: 'uranus.jpg', couleur: '#a0e0e1', rayon: 3.7, distance: 214, ua: 19.164, diametre: 51118, periode: 30589, rotation: 0.7167, excentricite: 0.047, inclinaison: 0.8, inclinaisonAxe: 97.8, azimut: 1.29, angle: 3.61, type: 'Géante glacée' },
+    { id: 'neptune', nom: 'Neptune', texture: 'neptune.jpg', couleur: '#9faeff', rayon: 3.6, distance: 270, ua: 30.18, diametre: 49528, periode: 59800, rotation: 0.6708, excentricite: 0.010, inclinaison: 1.8, inclinaisonAxe: 28.3, azimut: 2.3, angle: 4.53, type: 'Géante glacée' },
+];
+const donneesLune = {
+    id: 'moon', nom: 'Lune', texture: 'moon.jpg', relief: 'moon_bump.jpg', couleur: '#d0d6e3',
+    rayon: 0.68, distance: 6.7, ua: 0.00257, diametre: 3475, periode: 27.32, rotation: 27.32,
+    excentricite: 0.055, inclinaison: 5.1, inclinaisonAxe: 6.7, azimut: 1.6, angle: 0.7,
+    type: 'Satellite naturel de la Terre',
+};
+const donneesSoleil = {
+    id: 'sun', nom: 'Soleil', texture: 'sun.jpg', couleur: '#ffc156',
+    rayon: 9.6, diametre: 1392700, rotation: 25.4, inclinaisonAxe: 7.25, type: 'Étoile',
+};
+
+const TOUR = 2 * Math.PI;
+
+function pointOrbite(astre, E, sortie) {
+    sortie.set(
+        astre.distance * (Math.cos(E) - astre.excentricite),
+        0,
+        -astre.distance * Math.sqrt(1 - astre.excentricite ** 2) * Math.sin(E),
+    );
 }
 
-// Fonction de configuration du système solaire
+function creerOrbite(astre, parent) {
+    const plan = new THREE.Group();
+    plan.rotation.set(THREE.MathUtils.degToRad(astre.inclinaison), astre.azimut, 0, 'YXZ');
+    parent.add(plan);
+    const points = Array.from({ length: 160 }, (_, i) => {
+        const point = new THREE.Vector3();
+        pointOrbite(astre, TOUR * i / 160, point);
+        return point;
+    });
+    const trace = new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints(points),
+        new THREE.LineBasicMaterial({ color: astre.couleur, transparent: true, opacity: 0.32, depthWrite: false }),
+    );
+    trace.userData.astre = astre.id;
+    plan.add(trace, astre.pivot);
+    return trace;
+}
+
+function animerOrbite(astre, jour) {
+    const M = astre.angle + TOUR * (jour % astre.periode) / astre.periode;
+    let E = M;
+    // Newton converge rapidement pour les excentricités de cette scène (0 ≤ e ≤ 0,206).
+    for (let i = 0; i < 4; i++) {
+        E -= (E - astre.excentricite * Math.sin(E) - M) / (1 - astre.excentricite * Math.cos(E));
+    }
+    pointOrbite(astre, E, astre.pivot.position);
+}
+
 export function setupSolarSystem(scene) {
-    // Création du Soleil
-    const sun = createPlanet({
-        scene: scene,
-        texture: 'textures/sun.jpg',         // Texture du Soleil
-        radius: 8,
-        widthSegments: 64,
-        heightSegments: 64,
-        materialType: 'basic',               // Matériau basique pour un rendu lumineux
-        position: new THREE.Vector3(0, 0, 0),
-        name: 'Sun'
-    });
-    // Désactivation des ombres pour le Soleil pour éviter qu'il ne bloque la lumière
-    sun.castShadow = false;
+    const sun = creerAstre(donneesSoleil);
+    scene.add(sun.pivot);
+    const planetes = donneesPlanetes.map(creerAstre);
+    const orbites = planetes.map(astre => creerOrbite(astre, scene));
+    const earth = planetes.find(astre => astre.id === 'earth');
+    const moon = creerAstre(donneesLune);
+    // Le centre lunaire suit la translation de la Terre. Sa trajectoire ne tourne pas
+    // avec la surface terrestre ou avec le plan incliné de l'équateur.
+    orbites.push(creerOrbite(moon, earth.pivot));
 
-    // Création de la Terre en orbite autour du Soleil
-    const earth = createOrbitingPlanet({
-        scene: scene,
-        texture: 'textures/fullmapb.jpg',         // Texture de la Terre
-        bump: 'textures/bump.jpg',                  // Carte de relief de la Terre
-        specular: 'textures/earth_specular.jpg',    // Carte spéculaire de la Terre
-        radius: 3.5,                                // Taille ajustée pour être bien visible
-        widthSegments: 64,
-        heightSegments: 64,
-        bumpScale: 0.05,
-        orbitCenter: sun.position,                  // Centre d'orbite : le Soleil
-        orbitRadius: 20,                            // Distance modifiée pour un rendu équilibré
-        orbitSpeed: 0.0016,                         // 0.008 divisé par 5
-        initialAngle: 0,
-        rotationSpeed: 0.004,                       // 0.02 divisé par 5
-        name: 'Earth'
-    });
-
-    // Tracé de l'orbite de la Terre autour du Soleil (couleur verte)
-    const earthOrbitPath = createOrbitPath(20, sun.position, 64, 0x00ff00);
-    earthOrbitPath.name = "earthOrbitPath";
-    scene.add(earthOrbitPath);
-
-    // Création de la Lune : orbite hiérarchique autour de la Terre
-    const moon = createOrbitingPlanet({
-        scene: scene,
-        texture: 'textures/moon.jpg',           // Texture de la Lune
-        bump: 'textures/moon_bump.jpg',           // Bump map de la Lune
-        radius: 0.75,                           // Taille diminuée
-        widthSegments: 32,
-        heightSegments: 32,
-        bumpScale: 0.05,
-        orbitCenter: earth.mesh.position,  // L'orbite se base sur la position de la Terre
-        orbitRadius: 5,                          // Distance ajustée
-        orbitSpeed: 0.008,                       // 0.04 divisé par 5
-        initialAngle: 0,
-        rotationSpeed: 0.006,                    // 0.03 divisé par 5
-        name: 'Moon'
-    });
-    // Mise à jour hiérarchique pour que la Lune reste proche de la Terre
-    moon.update = function() {
-        this.orbitAngle += this.orbitSpeed;
-        const offset = 5; // distance fixe par rapport à la Terre
-        this.mesh.position.x = earth.mesh.position.x + offset * Math.cos(this.orbitAngle);
-        this.mesh.position.z = earth.mesh.position.z + offset * Math.sin(this.orbitAngle);
-        // On garde la même hauteur que la Terre
-        this.mesh.position.y = earth.mesh.position.y;
-        this.mesh.rotation.y += this.rotationSpeed;
-    };
-
-    // Tracé de l'orbite de la Lune autour de la Terre à l'aide de createOrbitPath
-    const moonOrbitPath = createOrbitPath(5, new THREE.Vector3(0, 0, 0), 64, 0xffffff);
-    moonOrbitPath.name = "moonOrbitPath";
-    earth.mesh.add(moonOrbitPath);
-
-    // Création de Mars en orbite autour du Soleil
-    const mars = createOrbitingPlanet({
-        scene: scene,
-        texture: 'textures/mars.png',           // Texture de Mars
-        bump: 'textures/mars_bump.jpg',           // Bump map de Mars
-        radius: 2.5,
-        widthSegments: 32,
-        heightSegments: 32,
-        bumpScale: 0.05,
-        orbitCenter: sun.position,               // Centre d'orbite : le Soleil
-        orbitRadius: 42,                         // Distance augmentée pour Mars
-        orbitSpeed: 0.0012,                      // 0.006 divisé par 5
-        initialAngle: Math.PI / 2,
-        rotationSpeed: 0.004,                    // 0.02 divisé par 5
-        name: 'Mars'
-    });
-
-    // Tracé de l'orbite de Mars autour du Soleil (couleur rouge)
-    const marsOrbitPath = createOrbitPath(42, sun.position, 64, 0xff0000);
-    marsOrbitPath.name = "marsOrbitPath";
-    scene.add(marsOrbitPath);
-
-    return { sun, earth, moon, mars };
-} 
+    const mobiles = planetes.concat(moon);
+    const astres = [sun, ...planetes];
+    astres.splice(astres.indexOf(earth) + 1, 0, moon);
+    const index = new Map(astres.map(astre => [astre.id, astre]));
+    function positionner(jour) {
+        for (const astre of mobiles) animerOrbite(astre, jour);
+        for (const astre of astres) astre.globe.rotation.y = TOUR * (jour % astre.rotation) / astre.rotation;
+    }
+    positionner(0);
+    return { astres, index, orbites, earth, positionner };
+}

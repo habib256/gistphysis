@@ -49,6 +49,7 @@
             </div>
             <p class="aide" id="aide-outil"></p>
             <button type="button" id="b-pinceau" class="large">Pinceau : moyen</button>
+            <button type="button" id="b-vases" class="large">Vases communicants</button>
             <label class="reglage">Air de la pièce : <output id="v-air">20 °C</output>
               <input id="r-air" type="range" min="-20" max="40" step="1" value="20" />
             </label>
@@ -117,6 +118,7 @@
               <li>Regarde au-dessus de l’eau qui bout. Active « Montrer la vapeur » : où se trouve la vapeur d’eau ? Compare avec ce que tu voyais avant.</li>
               <li>Observe la plaque froide contre le mur de droite. Que se dépose dessus ? D’où vient cette eau ?</li>
               <li>Pendant toutes ces transformations, relève plusieurs fois la masse totale d’eau. Active « Répartition » pour voir la masse de chaque état.</li>
+              <li>Ouvre « Vases communicants ». Compare la hauteur de l’eau dans les deux branches du récipient, puis appuie sur « Lecture ». Que remarques-tu après l’écoulement ?</li>
               <li>À toi : fais geler de l’eau, fonds de la neige, fais bouillir de l’eau dans un récipient que tu construis. Nomme chaque changement d’état que tu observes.</li>
             </ol>
             <p><strong>Outils</strong> : dessine au doigt ou à la souris. L’eau versée est à 20 °C, la glace à −10 °C, la neige à −5 °C. « Chauffer » et « Refroidir » posent une plaque chaude ou froide. Fais glisser un thermomètre pour le déplacer (avec n’importe quel outil sauf la gomme, qui l’efface) ; l’outil « Thermomètre » en pose un nouveau.</p>
@@ -146,14 +148,14 @@
           <h3>Ce que simplifie la simulation</h3>
           <ul>
             <li>La scène est découpée en petites zones : chacune contient une petite quantité de glace, d’eau liquide ou d’air (avec sa vapeur d’eau), ou un objet (paroi, sol, plaque).</li>
-            <li>L’eau est pure ; la pression ne change pas (1 atm) : l’eau bout à 100 °C partout, même au sommet du Piton des Neiges, où elle bouillirait en réalité vers 90 °C car la pression y est plus faible.</li>
+            <li>L’ébullition utilise une pression de référence de 1 atm. L’eau pure bout à 100 °C dans la simulation ; au sommet du Piton des Neiges, elle bouillirait vers 90 °C car la pression y est plus faible.</li>
             <li>Les durées sont accélérées.</li>
             <li>Pas à l’échelle : en réalité, la vapeur d’eau occupe environ 1 600 fois plus de place que l’eau liquide ; ici, beaucoup moins. Dans la coupe du cycle, les hauteurs sont exagérées.</li>
             <li>La vapeur d’eau est invisible ; ce que l’on voit (nuage, brume, buée) est fait de minuscules gouttelettes d’eau liquide.</li>
             <li>Un bloc de glace qui flotte reste posé sur l’eau ; en réalité, il s’enfonce presque entièrement. Un bloc posé sur une pente ne glisse pas.</li>
             <li>Bac à sable : la pièce est petite ; la vapeur en trop s’en va dans le reste de la pièce (sa masse est comptée).</li>
             <li>Dans l’eau qui bout, le thermomètre peut lire un peu moins de 100 °C (99,5 °C par exemple) : l’eau qui s’évapore à la surface refroidit un peu le reste de l’eau ; dans la simulation, seule l’eau qui forme les bulles est exactement à 100 °C.</li>
-            <li>Deux récipients reliés ne se mettent pas au même niveau (pas de pression de l’eau).</li>
+            <li>Dans le bac à sable, la différence de hauteur de l’eau entraîne un écoulement entre vases ouverts reliés sous leur surface. Le modèle ramène leurs niveaux à une case près.</li>
             <li>Courbe de fusion : quand l’eau bout, on ne voit presque pas de brume au-dessus du bécher (la vapeur s’y mélange trop vite à l’air de la salle) ; dans la réalité, on voit un peu de brume juste au-dessus du bécher.</li>
             <li>Glace chauffée par le côté ou sous un seul bord : l’eau qui touche la glace peut rester nettement au-dessus de 0 °C (la chaleur passe à la glace surtout quand l’eau chaude monte vers elle) ; chauffe par-dessous, sur toute la largeur, pour observer le palier.</li>
             <li>Une petite plaque sous un grand récipient, ou une plaque faible (courbe de fusion, plaque 1 ou 2) : l’eau peut s’arrêter de chauffer sous 100 °C sans bouillir, quand elle perd autant de chaleur que la plaque lui en donne. Ce n’est pas un palier de changement d’état.</li>

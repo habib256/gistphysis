@@ -1,218 +1,270 @@
-// Importation des modules du système solaire et des contrôles
 import { setupSolarSystem } from './System.js';
-import { setupControls, updateCameraPosition } from './Control.js';
+import { setupControls } from './Control.js';
 
-// Création de la scène, de la caméra et du rendu
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+const parId = id => document.getElementById(id);
+const message = parId('message');
 
-// *** Ajout d'une ambient light très faible ***
-const ambientLight = new THREE.AmbientLight(0xffffff, 0.05); // Intensité très faible (0.1)
-scene.add(ambientLight);
-
-// Position initiale de la caméra avec une élévation de 45°:
-// Pour 45°, le rapport entre la composante verticale et la distance horizontale doit être égal à tan(45°)=1
-// On choisit par exemple posX = posZ = 20, ce qui impose y = √(20²+20²) ≈ 28.28.
-const posX = 20;
-const posZ = 20;
-camera.position.set(posX, Math.sqrt(posX * posX + posZ * posZ), posZ);
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.setSize(window.innerWidth, window.innerHeight);
-document.body.appendChild(renderer.domElement);
-
-// Création du système solaire et ajout des planètes dans la scène
-const system = setupSolarSystem(scene);
-
-// Lumière ponctuelle (Soleil) pour éclairer toutes les planètes
-const sunLight = new THREE.PointLight(0xffffff, 1.0, 0, 2);
-sunLight.position.copy(system.sun.position); // Positionne la lumière au centre du Soleil
-sunLight.castShadow = true;
-sunLight.shadow.mapSize.width = 2048;
-sunLight.shadow.mapSize.height = 2048;
-sunLight.shadow.camera.near = 0.5;
-sunLight.shadow.camera.far = 500;
-// Ajout de la lumière à la scène
-scene.add(sunLight);
-
-// Configuration des contrôles via Control.js
-const controls = setupControls(camera);
-
-// Variable contenant la cible actuelle de la caméra
-// Par défaut, la cible est le Soleil.
-let currentTarget = system.sun.position;
-
-// Variables pour le référentiel du laboratoire (satellite géostationnaire)
-let isLabReferential = false;
-const labDistance = 15; // Distance du satellite géostationnaire par rapport au centre de la Terre
-let labInitialRotation = 0; // Angle initial du satellite par rapport à la Terre
-
-// Variables pour les contrôles de rotation autour de la Terre dans le référentiel du laboratoire
-const labControls = {
-    theta: 0, // Angle horizontal autour de la Terre
-    phi: Math.PI / 4, // Angle vertical (élévation)
-    radius: labDistance, // Distance par rapport à la Terre
-    isDragging: false,
-    previousMousePosition: { x: 0, y: 0 }
-};
-
-// Création d'un objet 3D pour représenter le référentiel du laboratoire
-const labReferential = new THREE.Object3D();
-labReferential.position.set(0, 0, 0);
-scene.add(labReferential);
-
-// Point fixe sur la Terre que le satellite géostationnaire va suivre
-const fixedPointOnEarth = new THREE.Object3D();
-system.earth.mesh.add(fixedPointOnEarth);
-fixedPointOnEarth.position.set(0, 0, system.earth.mesh.geometry.parameters.radius);
-fixedPointOnEarth.rotation.y = labInitialRotation;
-
-// Gestion du menu déroulant pour recentrer la caméra
-const dropDown = document.getElementById("camera-dropdown");
-dropDown.addEventListener("change", function() {
-    isLabReferential = false; // Réinitialisation par défaut
-    
-    if (dropDown.value === "sun") {
-        currentTarget = system.sun.position;
-    } else if (dropDown.value === "earth") {
-        currentTarget = system.earth.mesh.position;
-    } else if (dropDown.value === "moon") {
-        currentTarget = system.moon.mesh.position;
-    } else if (dropDown.value === "mars") {
-        currentTarget = system.mars.mesh.position;
-    } else if (dropDown.value === "lab") {
-        // Pour le référentiel du laboratoire, on active le mode satellite géostationnaire
-        isLabReferential = true;
-        // On capture la rotation actuelle de la Terre comme référence
-        labInitialRotation = system.earth.mesh.rotation.y;
-        // Réinitialisation des contrôles du laboratoire
-        labControls.theta = 0;
-        labControls.phi = Math.PI / 4;
-        labControls.radius = labDistance;
-        // On positionne initialement la caméra par rapport à la Terre
-        updateLabReferential();
+if (!window.THREE) {
+    message.textContent = 'La bibliothèque 3D n’a pas pu être chargée. Vérifie la connexion puis recharge la page.';
+} else {
+    try {
+        demarrer();
+    } catch (erreur) {
+        message.textContent = 'La vue 3D ne peut pas démarrer. Vérifie que WebGL est disponible dans ton navigateur.';
+        console.error(erreur);
     }
-    
-    // On recentre immédiatement la caméra sur la nouvelle cible si ce n'est pas le référentiel du laboratoire
-    if (!isLabReferential) {
-        camera.lookAt(currentTarget);
-    }
-});
-
-// Gestion des événements de souris pour le référentiel du laboratoire
-window.addEventListener('mousedown', function(event) {
-    if (isLabReferential) {
-        labControls.isDragging = true;
-        labControls.previousMousePosition = { x: event.clientX, y: event.clientY };
-    }
-});
-
-window.addEventListener('mousemove', function(event) {
-    if (isLabReferential && labControls.isDragging) {
-        const deltaX = event.clientX - labControls.previousMousePosition.x;
-        const deltaY = event.clientY - labControls.previousMousePosition.y;
-        
-        // Mise à jour des angles de rotation
-        labControls.theta += deltaX * 0.01;
-        labControls.phi -= deltaY * 0.01;
-        
-        // Limiter l'angle vertical pour éviter les problèmes aux pôles
-        labControls.phi = Math.max(0.1, Math.min(Math.PI - 0.1, labControls.phi));
-        
-        labControls.previousMousePosition = { x: event.clientX, y: event.clientY };
-    }
-});
-
-window.addEventListener('mouseup', function() {
-    labControls.isDragging = false;
-});
-
-// Gestion du zoom avec la molette de la souris dans le référentiel du laboratoire
-window.addEventListener('wheel', function(event) {
-    if (isLabReferential) {
-        event.preventDefault();
-        labControls.radius += event.deltaY * 0.05;
-        labControls.radius = Math.max(5, Math.min(50, labControls.radius));
-    }
-}, { passive: false });
-
-// Fonction pour mettre à jour la position de la caméra dans le référentiel du laboratoire
-function updateLabReferential() {
-    // On calcule la position du point fixe sur la Terre dans l'espace mondial
-    const worldPosition = new THREE.Vector3();
-    fixedPointOnEarth.getWorldPosition(worldPosition);
-    
-    // On calcule la direction du vecteur allant du centre de la Terre au point fixe
-    const earthToFixedPoint = new THREE.Vector3().subVectors(worldPosition, system.earth.mesh.position).normalize();
-    
-    // Création d'un système de coordonnées local autour du point fixe
-    const up = new THREE.Vector3(0, 1, 0);
-    const right = new THREE.Vector3().crossVectors(up, earthToFixedPoint).normalize();
-    const newUp = new THREE.Vector3().crossVectors(earthToFixedPoint, right).normalize();
-    
-    // Calcul de la position de la caméra en coordonnées sphériques autour du point fixe
-    const x = labControls.radius * Math.sin(labControls.phi) * Math.cos(labControls.theta);
-    const y = labControls.radius * Math.cos(labControls.phi);
-    const z = labControls.radius * Math.sin(labControls.phi) * Math.sin(labControls.theta);
-    
-    // Conversion des coordonnées sphériques en coordonnées cartésiennes dans le système local
-    const offset = new THREE.Vector3();
-    offset.addScaledVector(earthToFixedPoint, z);
-    offset.addScaledVector(newUp, y);
-    offset.addScaledVector(right, x);
-    
-    // Position finale de la caméra
-    camera.position.copy(system.earth.mesh.position).add(offset);
-    
-    // La caméra regarde toujours vers la Terre
-    camera.lookAt(system.earth.mesh.position);
 }
 
-document.addEventListener('DOMContentLoaded', function() {
-  // Récupération de l'élément bouton pour masquer/afficher les orbites
-  const toggleOrbitBtn = document.getElementById("toggle-orbits-btn");
-  let orbitsVisible = true;
+function demarrer() {
+    const canvas = parId('scene');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#070a14');
+    const camera = new THREE.PerspectiveCamera(48, 1, 0.05, 5000);
+    const etoiles = creerEtoiles();
+    scene.add(etoiles, new THREE.AmbientLight(0xffffff, 0.23), new THREE.PointLight(0xfff4e2, 1.46));
+    const systeme = setupSolarSystem(scene);
 
-  toggleOrbitBtn.addEventListener("click", function() {
-    // Bascule de l'état de visibilité
-    orbitsVisible = !orbitsVisible;
-    
-    // Récupération des orbites par leur nom et modification de leur visibilité
-    const earthOrbit = scene.getObjectByName("earthOrbitPath");
-    if (earthOrbit) earthOrbit.visible = orbitsVisible;
-    
-    const marsOrbit = scene.getObjectByName("marsOrbitPath");
-    if (marsOrbit) marsOrbit.visible = orbitsVisible;
-    
-    // Pour la Lune, l'orbite est ajoutée au maillage de la Terre
-    const moonOrbit = system.earth.mesh.getObjectByName("moonOrbitPath");
-    if (moonOrbit) moonOrbit.visible = orbitsVisible;
-    
-    // Mise à jour du texte du bouton
-    toggleOrbitBtn.textContent = orbitsVisible ? "🛰️ Masquer les orbites" : "🛰️ Afficher les orbites";
-  });
-});
+    const menu = parId('camera-dropdown');
+    const boutonOrbite = parId('toggle-orbits-btn');
+    const boutonNoms = parId('toggle-labels');
+    const boutonTemps = parId('toggle-time');
+    const vitesse = parId('speed');
+    const chronometre = parId('elapsed-time');
+    const titre = parId('info-titre');
+    const description = parId('info-texte');
+    const valeurs = parId('info-valeurs');
+    const etiquettes = parId('etiquettes');
+    const centre = new THREE.Vector3();
+    const orientation = new THREE.Quaternion();
+    const projection = new THREE.Vector3();
+    const origine = new THREE.Vector3();
+    const { controls, zoom, actualiser } = setupControls(canvas, camera, invalider);
+    const nombre = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+    const temps = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-// Fonction d'animation
-function animate() {
-    requestAnimationFrame(animate);
-    
-    // Mise à jour des orbites et rotations des planètes
-    system.earth.update();
-    system.moon.update();
-    system.mars.update();
-    
-    // Si nous sommes dans le référentiel du laboratoire, on met à jour la position de la caméra
-    // pour qu'elle reste fixe par rapport à un point de la surface terrestre (comme un satellite géostationnaire)
-    if (isLabReferential) {
-        updateLabReferential();
+    let cible = 'overview';
+    let jour = 0;
+    let largeur = 1, hauteur = 1;
+    let lecture = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let renduNecessaire = true;
+    let dernierInstant;
+    // Une texture peut finir de charger avec la simulation en pause.
+    THREE.DefaultLoadingManager.onLoad = invalider;
+
+    const noms = [];
+    for (const astre of systeme.astres) {
+        menu.add(new Option(astre.nom, astre.id));
+        const etiquette = document.createElement('button');
+        etiquette.type = 'button';
+        etiquette.className = 'astre';
+        etiquette.textContent = astre.nom;
+        etiquette.style.setProperty('--astre', astre.couleur);
+        etiquette.addEventListener('click', () => {
+            choisirVue(astre.id);
+            menu.focus();
+        });
+        etiquettes.appendChild(etiquette);
+        noms.push({ astre, etiquette, largeur: etiquette.offsetWidth, hauteur: etiquette.offsetHeight });
+    }
+    menu.add(new Option('Référentiel du laboratoire', 'lab'));
+    menu.addEventListener('change', () => choisirVue(menu.value));
+    boutonOrbite.addEventListener('click', () => {
+        const afficher = boutonOrbite.getAttribute('aria-pressed') !== 'true';
+        boutonOrbite.setAttribute('aria-pressed', afficher);
+        invalider();
+    });
+    boutonNoms.addEventListener('click', () => {
+        boutonNoms.setAttribute('aria-pressed', boutonNoms.getAttribute('aria-pressed') !== 'true');
+        invalider();
+    });
+    boutonTemps.addEventListener('click', () => {
+        lecture = !lecture;
+        actualiserBoutonTemps();
+    });
+    parId('zoom-in').addEventListener('click', () => zoom(0.8));
+    parId('zoom-out').addEventListener('click', () => zoom(1.25));
+    parId('reset-view').addEventListener('click', cadrer);
+    actualiserBoutonTemps();
+
+    redimensionner();
+    if (typeof ResizeObserver !== 'undefined') {
+        const observateur = new ResizeObserver(redimensionner);
+        observateur.observe(canvas.parentElement);
     } else {
-        // Sinon, on utilise la mise à jour normale de la caméra
-        updateCameraPosition(camera, currentTarget, controls);
+        window.addEventListener('resize', redimensionner);
     }
-    
-    renderer.render(scene, camera);
+
+    document.querySelectorAll('button:disabled, select:disabled').forEach(commande => { commande.disabled = false; });
+    message.hidden = true;
+    canvas.dataset.ready = 'true';
+    requestAnimationFrame(animer);
+
+    function invalider() { renduNecessaire = true; }
+
+    function redimensionner() {
+        const { clientWidth, clientHeight } = canvas.parentElement;
+        if (!clientWidth || !clientHeight || (clientWidth === largeur && clientHeight === hauteur)) return;
+        const premiereTaille = largeur === 1 && hauteur === 1;
+        const avant = distanceCadrage();
+        largeur = clientWidth;
+        hauteur = clientHeight;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(largeur, hauteur, false);
+        camera.aspect = largeur / hauteur;
+        camera.updateProjectionMatrix();
+        if (premiereTaille) cadrer();
+        else zoom(distanceCadrage() / avant);
+        invalider();
+    }
+
+    function astreCible() {
+        return cible === 'lab' ? systeme.earth : systeme.index.get(cible);
+    }
+
+    function distanceCadrage() {
+        const astre = astreCible();
+        const rayonVue = astre ? astre.rayon * (astre.id === 'saturn' ? 2.32 : 1) : 280;
+        const demiAngleVertical = THREE.MathUtils.degToRad(camera.fov / 2);
+        const demiAngleHorizontal = Math.atan(Math.tan(demiAngleVertical) * camera.aspect);
+        return rayonVue / Math.sin(Math.min(demiAngleVertical, demiAngleHorizontal)) * (astre ? 1.65 : 1.08);
+    }
+
+    function cadrer() {
+        const astre = astreCible();
+        controls.minimum = astre ? astre.rayon * (astre.id === 'saturn' ? 2.6 : 1.48) : 15;
+        controls.maximum = Math.max(1800, 1.5 * distanceCadrage());
+        controls.distance = distanceCadrage();
+        controls.phi = astre ? 1.04 : 0.72;
+        if (cible === 'lab') controls.theta = 0;
+        else if (astre && astre.id !== 'sun') {
+            astre.pivot.getWorldPosition(centre);
+            // Commencer du côté éclairé du globe.
+            controls.theta = Math.atan2(-centre.x, -centre.z) + 0.57;
+        } else controls.theta = -0.5;
+        invalider();
+    }
+
+    function choisirVue(id) {
+        cible = id;
+        menu.value = id;
+        const astre = astreCible();
+        titre.textContent = cible === 'lab' ? 'Référentiel du laboratoire' : astre?.nom || 'Vue d’ensemble';
+        description.textContent = cible === 'lab'
+            ? 'La caméra tourne avec la Terre. Observe ce qui se déplace dans ce repère lié à sa surface.'
+            : astre?.type || 'Sélectionne un astre pour le suivre et consulter ses caractéristiques.';
+        valeurs.replaceChildren();
+        valeurs.hidden = !astre;
+        if (astre) {
+            ajouterValeur('Diamètre', nombre.format(astre.diametre) + ' km');
+            if (astre.id === 'moon') ajouterValeur('Distance moyenne à la Terre', '384 400 km');
+            else if (astre.ua) ajouterValeur('Distance moyenne au Soleil', nombre.format(astre.ua) + ' UA');
+            if (astre.periode) ajouterValeur('Révolution', nombre.format(astre.periode) + ' j');
+            ajouterValeur('Rotation', nombre.format(astre.rotation < 2 ? astre.rotation * 24 : astre.rotation)
+                + (astre.rotation < 2 ? ' h' : ' j'));
+        }
+        cadrer();
+    }
+
+    function ajouterValeur(nom, valeur) {
+        const ligne = document.createElement('div');
+        const dt = document.createElement('dt');
+        const dd = document.createElement('dd');
+        dt.textContent = nom;
+        dd.textContent = valeur;
+        ligne.append(dt, dd);
+        valeurs.appendChild(ligne);
+    }
+
+    function actualiserBoutonTemps() {
+        boutonTemps.textContent = lecture ? 'Pause' : 'Lire';
+        boutonTemps.setAttribute('aria-label', lecture ? 'Mettre le temps en pause' : 'Reprendre le temps');
+    }
+
+    function actualiserNoms() {
+        const afficher = boutonNoms.getAttribute('aria-pressed') === 'true';
+        const suivie = astreCible();
+        const limites = [];
+        for (const { astre, etiquette, largeur: l, hauteur: h } of noms) {
+            // L'intitulé du corps suivi est déjà dans le panneau de données.
+            if (!afficher || astre === suivie || (astre.id === 'moon' && cible !== 'earth' && cible !== 'lab')) {
+                etiquette.hidden = true;
+                continue;
+            }
+            astre.pivot.getWorldPosition(origine);
+            projection.copy(origine).project(camera);
+            const x = (projection.x + 1) * largeur / 2;
+            const y = (1 - projection.y) * hauteur / 2;
+            if (projection.z < -1 || projection.z > 1 || x < 8 || x > largeur - 8 || y < 8 || y > hauteur - 8) {
+                etiquette.hidden = true;
+                continue;
+            }
+            const distance = camera.position.distanceTo(origine);
+            const rayon = astre.rayon * hauteur / (2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+            const gauche = THREE.MathUtils.clamp(x - l / 2, 4, largeur - l - 4);
+            const bas = y - rayon - 7;
+            const positions = [bas, y + rayon + h + 7, bas - h - 4];
+            const place = positions
+                .map(b => ({ g: gauche, d: gauche + l, h: b - h, b }))
+                .find(rect => rect.h >= 4 && rect.b <= hauteur - 60 &&
+                    !limites.some(r => rect.g < r.d + 4 && r.g < rect.d + 4 && rect.h < r.b + 4 && r.h < rect.b + 4));
+            etiquette.hidden = !place;
+            if (place) {
+                etiquette.style.left = (gauche + l / 2) + 'px';
+                etiquette.style.top = place.b + 'px';
+                limites.push(place);
+            }
+        }
+    }
+
+    function animer(maintenant) {
+        const duree = dernierInstant === undefined ? 0 : Math.min((maintenant - dernierInstant) / 1000, 0.1);
+        dernierInstant = maintenant;
+        if (lecture) {
+            jour += duree * Number(vitesse.value);
+            systeme.positionner(jour);
+            invalider();
+        }
+        if (renduNecessaire) {
+            const astre = astreCible();
+            if (astre) astre.pivot.getWorldPosition(centre);
+            else centre.set(0, 0, 0);
+            const referentiel = cible === 'lab' ? astre.globe.getWorldQuaternion(orientation) : null;
+            actualiser(centre, referentiel);
+            etoiles.position.copy(camera.position);
+            const afficherOrbites = boutonOrbite.getAttribute('aria-pressed') === 'true';
+            for (const trace of systeme.orbites) {
+                const traverseAstreSuivi = trace.userData.astre === astre?.id && controls.distance < 16 * astre.rayon;
+                trace.visible = afficherOrbites && !traverseAstreSuivi;
+            }
+            renderer.render(scene, camera);
+            actualiserNoms();
+            const instant = jour < 1 ? temps.format(jour * 24) + ' h' : temps.format(jour) + ' j';
+            if (chronometre.textContent !== instant) chronometre.textContent = instant;
+            renduNecessaire = false;
+        }
+        requestAnimationFrame(animer);
+    }
 }
 
-animate(); 
+function creerEtoiles() {
+    const coordonnees = new Float32Array(2400 * 3);
+    let graine = 3613;
+    const hasard = () => {
+        graine = (Math.imul(graine, 1664525) + 1013904223) >>> 0;
+        return graine / 4294967296;
+    };
+    for (let i = 0; i < coordonnees.length; i += 3) {
+        const y = 2 * hasard() - 1;
+        const azimut = 2 * Math.PI * hasard();
+        const horizontal = 2200 * Math.sqrt(1 - y * y);
+        coordonnees[i] = horizontal * Math.cos(azimut);
+        coordonnees[i + 1] = y * 2200;
+        coordonnees[i + 2] = horizontal * Math.sin(azimut);
+    }
+    const geometrie = new THREE.BufferGeometry();
+    geometrie.setAttribute('position', new THREE.BufferAttribute(coordonnees, 3));
+    const materiau = new THREE.PointsMaterial({ color: 0xbccce2, size: 1.25, sizeAttenuation: false, transparent: true, opacity: 0.7 });
+    return new THREE.Points(geometrie, materiau);
+}

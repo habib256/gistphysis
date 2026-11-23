@@ -1,54 +1,79 @@
-// Fichier: Control.js
-// Ce fichier gère les contrôles de la caméra et les interactions utilisateur
+export function setupControls(canvas, camera, invalider) {
+    const offset = new THREE.Vector3();
+    const doigts = new Map();
+    const controls = { theta: 0.65, phi: 0.89, distance: 1, minimum: 1, maximum: 1500 };
 
-export function setupControls(camera) {
-    // Objet de contrôle initial avec les valeurs pour obtenir la direction souhaitée
-    const controls = {
-        cameraTheta: 0.05,         // Theta ajusté pour obtenir la position désirée
-        cameraPhi: 1.138,          // Phi ajusté pour obtenir la position désirée
-        cameraRadius: 100,         // Rayon doublé (100 au lieu de 50)
-        isDragging: false,
-        previousMousePosition: { x: 0, y: 0 }
-    };
+    function zoom(facteur) {
+        controls.distance = THREE.MathUtils.clamp(controls.distance * facteur, controls.minimum, controls.maximum);
+        invalider();
+    }
 
-    // Gestion du zoom avec la roulette de la souris (facteur de zoom doublé passant de 0.02)
-    window.addEventListener('wheel', function(event) {
+    function tourner(dx, dy) {
+        controls.theta -= dx * 0.006;
+        controls.phi = THREE.MathUtils.clamp(controls.phi - dy * 0.006, 0.06, Math.PI - 0.06);
+        invalider();
+    }
+
+    canvas.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || doigts.size >= 2) return;
+        canvas.setPointerCapture(event.pointerId);
+        doigts.set(event.pointerId, [event.clientX, event.clientY]);
+        canvas.classList.add('glissement');
+    });
+    canvas.addEventListener('pointermove', event => {
+        const ancien = doigts.get(event.pointerId);
+        if (!ancien) return;
+        const x = event.clientX, y = event.clientY;
+        if (doigts.size === 1) {
+            tourner(x - ancien[0], y - ancien[1]);
+        } else {
+            const autre = [...doigts].find(([id]) => id !== event.pointerId)[1];
+            const debut = Math.hypot(autre[0] - ancien[0], autre[1] - ancien[1]);
+            const fin = Math.hypot(autre[0] - x, autre[1] - y);
+            if (debut > 2 && fin > 2) zoom(debut / fin);
+        }
+        doigts.set(event.pointerId, [x, y]);
+    });
+    function relacher(event) {
+        doigts.delete(event.pointerId);
+        if (!doigts.size) canvas.classList.remove('glissement');
+    }
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        canvas.addEventListener(type, relacher);
+    }
+
+    canvas.addEventListener('wheel', event => {
         event.preventDefault();
-        controls.cameraRadius += event.deltaY * 0.02;
-        controls.cameraRadius = Math.max(5, Math.min(150, controls.cameraRadius));
+        const unite = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1;
+        const delta = THREE.MathUtils.clamp(event.deltaY * unite * 0.0014, -0.7, 0.7);
+        zoom(Math.exp(delta));
     }, { passive: false });
 
-    // Début du glissement (clic de souris)
-    window.addEventListener('mousedown', function(event) {
-        controls.isDragging = true;
-        controls.previousMousePosition = { x: event.clientX, y: event.clientY };
+    const clavier = {
+        ArrowLeft: () => tourner(-20, 0),
+        ArrowRight: () => tourner(20, 0),
+        ArrowUp: () => tourner(0, -20),
+        ArrowDown: () => tourner(0, 20),
+        '+': () => zoom(0.8),
+        '=': () => zoom(0.8),
+        '-': () => zoom(1.25),
+    };
+    canvas.addEventListener('keydown', event => {
+        const action = clavier[event.key];
+        if (!action) return;
+        event.preventDefault();
+        action();
     });
 
-    // Mouvement de la souris
-    window.addEventListener('mousemove', function(event) {
-        if (controls.isDragging) {
-            const deltaX = event.clientX - controls.previousMousePosition.x;
-            const deltaY = event.clientY - controls.previousMousePosition.y;
-            controls.cameraTheta -= deltaX * 0.005;
-            controls.cameraPhi   -= deltaY * 0.005;
-            // Limiter l'angle vertical pour éviter un retournement
-            controls.cameraPhi = Math.max(0.1, Math.min(Math.PI - 0.1, controls.cameraPhi));
+    function actualiser(cible, referentiel = null) {
+        offset.setFromSphericalCoords(controls.distance, controls.phi, controls.theta);
+        camera.up.set(0, 1, 0);
+        if (referentiel) {
+            offset.applyQuaternion(referentiel);
+            camera.up.applyQuaternion(referentiel);
         }
-        controls.previousMousePosition = { x: event.clientX, y: event.clientY };
-    });
-
-    // Fin du glissement (relâchement de la souris)
-    window.addEventListener('mouseup', function(event) {
-        controls.isDragging = false;
-    });
-
-    return controls;
+        camera.position.copy(cible).add(offset);
+        camera.lookAt(cible);
+    }
+    return { controls, zoom, actualiser };
 }
-
-// Met à jour la position de la caméra en fonction des paramètres de contrôle et d'une position cible
-export function updateCameraPosition(camera, targetPosition, controls) {
-    camera.position.x = controls.cameraRadius * Math.sin(controls.cameraPhi) * Math.cos(controls.cameraTheta) + targetPosition.x;
-    camera.position.y = controls.cameraRadius * Math.cos(controls.cameraPhi) + targetPosition.y;
-    camera.position.z = controls.cameraRadius * Math.sin(controls.cameraPhi) * Math.sin(controls.cameraTheta) + targetPosition.z;
-    camera.lookAt(targetPosition);
-} 

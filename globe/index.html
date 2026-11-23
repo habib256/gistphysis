@@ -3,64 +3,58 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Globe Terrestre 3D</title>
-    <style>
-        body { margin: 0; }
-        canvas { display: block; }
-        /* Styles pour le menu déroulant */
-        #menu-container {
-            position: fixed;
-            top: 10px;
-            left: 10px;
-            z-index: 100;
-        }
-        #camera-dropdown {
-            padding: 8px 12px;
-            border: none;
-            border-radius: 8px;
-            font-size: 14px;
-            outline: none;
-            background-color: #fff;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
-        }
-        /* Styles améliorés pour le bouton afficher/masquer les orbites */
-        #toggle-orbits-container {
-            position: fixed;
-            top: 10px;
-            right: 10px;
-            z-index: 150;
-        }
-        #toggle-orbits-btn {
-            padding: 10px 16px;
-            border: none;
-            border-radius: 8px;
-            font-size: 14px;
-            background: rgba(0, 0, 0, 0.5); /* Fond transparent */
-            color: #fff;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
-            cursor: pointer;
-            transition: background 0.3s ease;
-        }
-        #toggle-orbits-btn:hover {
-            background: rgba(0, 0, 0, 0.7);
-        }
-    </style>
+    <title>Globe · Système solaire en 3D</title>
+    <link rel="stylesheet" href="style.css">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script type="module" src="app.js"></script>
 </head>
 <body>
-    <div id="menu-container">
-        <select id="camera-dropdown">
-            <option value="sun">☀️ Soleil</option>
-            <option value="earth">🌍 Terre</option>
-            <option value="moon">🌙 Lune</option>
-            <option value="mars">🔴 Mars</option>
-            <option value="lab">🔬 Référentiel du laboratoire</option>
+    <header class="entete">
+        <h1>Système solaire <span>en 3D</span></h1>
+        <div class="commandes-vue">
+            <label for="camera-dropdown">Centrer sur</label>
+            <select id="camera-dropdown" disabled>
+                <option value="overview">Système solaire</option>
+            </select>
+            <button id="toggle-orbits-btn" aria-pressed="true" disabled>Orbites</button>
+            <button id="toggle-labels" aria-pressed="true" disabled>Noms</button>
+        </div>
+    </header>
+    <main class="exploration">
+        <section class="espace" aria-label="Vue interactive du système solaire">
+            <canvas id="scene" tabindex="0" aria-label="Vue 3D du système solaire" aria-describedby="aide-camera"></canvas>
+            <div id="etiquettes"></div>
+            <div class="commandes-camera">
+                <button id="zoom-out" aria-label="Éloigner la caméra" title="Éloigner la caméra (−)" disabled>−</button>
+                <button id="zoom-in" aria-label="Rapprocher la caméra" title="Rapprocher la caméra (+)" disabled>+</button>
+                <button id="reset-view" disabled>Recentrer</button>
+            </div>
+            <p id="message" class="message" role="status">Chargement de la vue 3D…</p>
+        </section>
+        <aside id="planet-info">
+            <h2 id="info-titre">Vue d’ensemble</h2>
+            <p id="info-texte">Sélectionne un astre pour le suivre et consulter ses caractéristiques.</p>
+            <dl id="info-valeurs" hidden></dl>
+            <p id="aide-camera">Glisse pour tourner. Pince ou utilise la molette pour zoomer. Au clavier, utilise les flèches et les touches + et −.</p>
+            <details>
+                <summary>Échelles et sources</summary>
+                <p>Les tailles et les distances sont agrandies ou comprimées. Les positions de départ sont illustratives. Les vitesses relatives suivent les périodes des astres.</p>
+                <p><a href="https://nssdc.gsfc.nasa.gov/planetary/factsheet/">Données planétaires NASA/NSSDCA</a></p>
+                <p><a href="https://www.solarsystemscope.com/textures/">Cartes de six planètes et anneaux de Saturne par Solar System Scope</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
+            </details>
+        </aside>
+    </main>
+    <footer class="temps">
+        <button id="toggle-time" disabled>Pause</button>
+        <label for="speed">Vitesse</label>
+        <select id="speed" disabled>
+            <option value="0.041666666666666664">1 heure / s</option>
+            <option value="1" selected>1 jour / s</option>
+            <option value="10">10 jours / s</option>
+            <option value="100">100 jours / s</option>
+            <option value="365.25">1 an / s</option>
         </select>
-    </div>
-    <!-- Bouton pour afficher/masquer les orbites -->
-    <div id="toggle-orbits-container">
-        <button id="toggle-orbits-btn">🛰️ Masquer les orbites</button>
-    </div>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script type="module" src="./app.js"></script>
+        <span class="chronometre"><span class="libelle-chrono">Temps écoulé</span> <span id="elapsed-time">0,0 j</span></span>
+    </footer>
 </body>
-</html> 
+</html>

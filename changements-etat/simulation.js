@@ -119,6 +119,7 @@
     chaleurVapeur: C_EAU, // capacité thermique (par case de masse) de la vapeur et des gouttelettes portées
                           // par l'air, comptée avec celle de l'air ; la même que dans hVapeur, pour que
                           // l'énergie soit conservée (0 : non comptée, cycle de l'eau)
+    chaleurAirHumide: false, // bac à sable : tenir compte aussi de la pluie et du givre en formation
     cVerre: 1.5, cSol: 3, cPlaque: 3,
     tChaud: 160, tFroid: -25,
     puissance: null,      // W : plaque à puissance réglable ; null : plaque à température fixe
@@ -153,6 +154,7 @@
     convectionLiquide: 0.9, // montée de l'eau liquide plus chaude que celle du dessus
     flottaison: 0.3,      // probabilité par pas qu'un grain de glace sous l'eau remonte
     dispersion: 8,        // distance d'étalement d'un liquide vers un endroit plus bas
+    vasesCommunicants: false, // bac à sable : écoulement par un passage submergé
     agitation: false, zoneAgitation: null,
     sitesBulles: false,   // la réserve d'ébullition se rassemble en quelques sites (bulles plus tôt)
     melangeLiquide: 0,    // brassage de chaque masse d'eau liquide (par °C d'écart entre la plus chaude et la plus froide)
@@ -396,6 +398,7 @@
       this.temps += this.r.dt;
       this.deplacer();
       if (this.pas % 3 === 0) this.blocs();
+      if (this.r.vasesCommunicants && this.pas % 2 === 0) this.equilibrerVases();
       if (this.r.glissementNeige && this.pas % 10 === 0) this.glisserNeige();
       if (this.r.convection > 0 || this.r.convectionLiquide > 0) this.convection();
       // Cycle (option « alterner ») : les transformations lentes et régulières (brassage, gouttelettes,
@@ -547,6 +550,109 @@
       }
     }
 
+    // Deux surfaces à l'air libre reliées sous l'eau s'équilibrent par différence de hauteur.
+    // L'échange d'une case d'eau contre une case d'air conserve leurs masses et enthalpies.
+    equilibrerVases() {
+      const {nx, n, typ, m, h, T, pile, marqueEau: marque, vu, pas} = this;
+      const visite = ++this.tamponEau;
+      const eau = i => typ[i] === EAU && m[i] >= 0.25 && h[i] >= L_F;
+      let ciel = 0;
+
+      // L'air d'une bouteille bouchée ou d'une bulle n'est pas à la pression de la pièce.
+      const marquerAirLibre = () => {
+        ciel = ++this.tamponEau;
+        let fin = 0;
+        const ajouter = i => {
+          if (typ[i] === AIR && marque[i] !== ciel) { marque[i] = ciel; pile[fin++] = i; }
+        };
+        for (let x = 0; x < nx; x++) ajouter(x);
+        for (let k = 0; k < fin; k++) {
+          const i = pile[k], x = i % nx;
+          if (x > 0) ajouter(i - 1);
+          if (x < nx - 1) ajouter(i + 1);
+          if (i >= nx) ajouter(i - nx);
+          if (i + nx < n) ajouter(i + nx);
+        }
+      };
+
+      // Un canal doit rester sous le niveau du vase le plus bas. Une cascade qui tombe
+      // dans un autre récipient ne forme pas ce canal.
+      const cheminSubmerge = (depart, arrivee, limite) => {
+        const stamp = ++this.tamponEau;
+        let fin = 0;
+        const ajouter = i => {
+          if (marque[i] !== stamp && eau(i)) { marque[i] = stamp; pile[fin++] = i; }
+        };
+        ajouter(depart);
+        for (let k = 0; k < fin; k++) {
+          const i = pile[k], x = i % nx;
+          if (i === arrivee) return true;
+          if (x > 0) ajouter(i - 1);
+          if (x < nx - 1) ajouter(i + 1);
+          if (i - nx >= limite) ajouter(i - nx);
+          if (i + nx < n) ajouter(i + nx);
+        }
+        return false;
+      };
+
+      for (let i0 = 0; i0 < n; i0++) {
+        if (marque[i0] >= visite || !eau(i0)) continue;
+        let haut = -1, bas = -1, yHaut = Infinity, yBas = -Infinity, fin = 0;
+        const ajouter = i => {
+          if (marque[i] < visite && eau(i)) { marque[i] = visite; pile[fin++] = i; }
+        };
+        ajouter(i0);
+        for (let k = 0; k < fin; k++) {
+          const i = pile[k], x = i % nx;
+          if (i >= nx && typ[i - nx] === AIR) {
+            const niveau = (i - x) / nx + 1 - Math.min(1, m[i]);
+            if (niveau < yHaut || (niveau === yHaut && i < haut)) { haut = i; yHaut = niveau; }
+            if (niveau > yBas || (niveau === yBas && i > bas)) { bas = i; yBas = niveau; }
+          }
+          if (x > 0) ajouter(i - 1);
+          if (x < nx - 1) ajouter(i + 1);
+          if (i >= nx) ajouter(i - nx);
+          if (i + nx < n) ajouter(i + nx);
+        }
+        const ecart = yBas - yHaut;
+        if (ecart <= 1.000001) continue;
+        const ligneBas = Math.floor(bas / nx) * nx;
+        const xHaut = haut % nx, xBas = bas % nx;
+        // Sans cloison entre les branches, l'eau s'étale déjà en surface. La correction
+        // de pression n'intervient pas dans les remous et les bulles d'un seul bécher.
+        let cloison = false;
+        for (let x = Math.min(xHaut, xBas) + 1; x < Math.max(xHaut, xBas); x++) {
+          const t = typ[ligneBas + x];
+          if (t === VERRE || t === CHAUD || t === FROID) { cloison = true; break; }
+        }
+        if (!cloison) continue;
+        // Pour transmettre la pression, la colonne de départ doit encore contenir de
+        // l'eau à la hauteur du vase bas, sans plancher ni passage par l'air.
+        const entree = ligneBas + xHaut;
+        let colonne = haut + nx;
+        while (colonne <= entree && eau(colonne)) colonne += nx;
+        if (colonne <= entree) continue;
+        if (!ciel) marquerAirLibre();
+        if (marque[haut - nx] !== ciel || marque[bas - nx] !== ciel) continue;
+        if (!cheminSubmerge(bas, entree, ligneBas)) continue;
+        if (ligneBas / nx - Math.floor(haut / nx) === 1) {
+          // Les deux cellules de surface existent déjà. Partager l'eau de la plus pleine
+          // suffit pour ramener l'écart à une ligne, sans déplacer leur air.
+          const q = (ecart - 1) / 2;
+          const mb = m[bas];
+          h[bas] = (mb * h[bas] + q * h[haut]) / (mb + q);
+          T[bas] = temperatureDe(EAU, h[bas]);
+          m[bas] += q; m[haut] -= q;
+          continue;
+        }
+        const cible = bas - nx;
+        this.echanger(haut, cible);
+        marque[haut] = ciel;
+        marque[cible] = visite;
+        vu[cible] = pas;
+      }
+    }
+
     // Une bulle qui monte remue l'eau : la partie « sensible » de l'énergie (jusqu'à 100 °C) des
     // cases d'eau voisines s'égalise ; les réserves d'ébullition restent dans leur case.
     remuer(i, x) {
@@ -643,7 +749,7 @@
     // De même, l'eau liquide plus chaude que celle du dessus monte (convection dans le liquide).
     convection() {
       const L = this.actifs(), A = this.actifsLignes;
-      const {nx, ny, typ, T, v, d, vu} = this, conv = this.r.convection, convL = this.r.convectionLiquide, s = this.pas;
+      const {nx, ny, typ, T, v, d, p, c, vu, r} = this, conv = r.convection, convL = r.convectionLiquide, s = this.pas;
       for (let y = 1; y < ny; y++) {
         for (let kk = A[y]; kk < A[y + 1]; kk++) {
           const b = L[kk], a = b - nx;
@@ -664,8 +770,18 @@
           if (ta !== AIR || tb !== AIR) continue;
           const dT = T[b] - T[a];
           if (dT > 0.3 && this.alea() < conv * Math.min(1, dT / 5)) {
-            let z = T[a]; T[a] = T[b]; T[b] = z;
-            z = v[a]; v[a] = v[b]; v[b] = z;
+            const Ta = T[a], Tb = T[b];
+            if (r.chaleurAirHumide && (p[a] || c[a] || p[b] || c[b])) {
+              // Les deux volumes d'air emportent leur chaleur, vapeur et brume. La pluie et
+              // le givre restent sur place et prennent la température du nouvel air à leur contact.
+              const ma = r.cAir + r.chaleurVapeur * (v[a] + d[a]), mb = r.cAir + r.chaleurVapeur * (v[b] + d[b]);
+              const fa = C_EAU * p[a] + C_GLACE * c[a], fb = C_EAU * p[b] + C_GLACE * c[b];
+              T[a] = (mb * Tb + fa * Ta) / (mb + fa);
+              T[b] = (ma * Ta + fb * Tb) / (ma + fb);
+            } else {
+              T[a] = Tb; T[b] = Ta;
+            }
+            let z = v[a]; v[a] = v[b]; v[b] = z;
             z = d[a]; d[a] = d[b]; d[b] = z;
           }
         }
@@ -996,7 +1112,9 @@
       }
       // Conduction entre voisines (droite et bas), mise à jour au fur et à mesure (stable : k ≤ 0,5),
       // puis retour de la case vers sa température ambiante (air de la pièce ou de l'atmosphère, sol, océan).
-      const cAir = r.cAir, kVap = r.chaleurVapeur, v = this.v, cVerre = r.cVerre, cSol = r.cSol, cChaud = r.puissance === null ? Infinity : r.cPlaque;
+      const cAir = r.cAir, kVap = r.chaleurVapeur, {v, d, p, c} = this;
+      const cAirHumide = i => cAir + kVap * v[i] + (r.chaleurAirHumide ? C_EAU * (d[i] + p[i]) + C_GLACE * c[i] : 0);
+      const cVerre = r.cVerre, cSol = r.cSol, cChaud = r.puissance === null ? Infinity : r.cPlaque;
       let cSolL = cSol;
       const ocean = r.ocean, rA = r.relaxAir * fac, rS = r.relaxSol * fac, rV = r.relaxVerre * fac, rO = r.relaxOcean * fac;
       // Cycle : le sol et la roche gardent leur température (celle de leur altitude, ou du sous-sol) :
@@ -1034,14 +1152,14 @@
               const Q = k * (ci < cj ? ci : cj === Infinity && ci === Infinity ? 0 : cj) * dT;
               const Qi = Q, Qj = Q;   // énergie que perd i, que reçoit j
               if (condI) { h[i] -= Qi / m[i]; T[i] = temperatureDe(ti, h[i]); }
-              else if (ci !== Infinity) T[i] -= Qi / (ti === AIR ? ci + kVap * v[i] : ci);
+              else if (ci !== Infinity) T[i] -= Qi / (ti === AIR ? cAirHumide(i) : ci);
               if (tj === EAU || tj === GLACE) { h[j] += Qj / m[j]; T[j] = temperatureDe(tj, h[j]); }
-              else if (cj !== Infinity) T[j] += Qj / (tj === AIR ? cj + kVap * v[j] : cj);
+              else if (cj !== Infinity) T[j] += Qj / (tj === AIR ? cAirHumide(j) : cj);
             }
           }
           // (l'air humide a une capacité plus grande : le même échange avec le reste de la pièce le
           // change moins de température)
-          if (ti === AIR) T[i] += rA * (tAmb[i] - T[i]) * (kVap > 0 ? cAir / (cAir + kVap * v[i]) : 1);
+          if (ti === AIR) T[i] += rA * (tAmb[i] - T[i]) * (cAir / cAirHumide(i));
           else if (terreI) T[i] = solFixe ? tAmb[i] : T[i] + rS * (tAmb[i] - T[i]);
           else if (ti === VERRE) { if (rV > 0) T[i] += rV * (tAmb[i] - T[i]); }
           else if (ocean && condI && ocean[i]) {

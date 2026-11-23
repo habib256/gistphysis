@@ -65,11 +65,11 @@
     return [nx, Math.round(CASES_BAC / nx)];
   }
 
-  function creerScene(partie, {vide = false} = {}) {
+  function creerScene(partie, {vide = false, vases = false} = {}) {
     let res;
     if (partie === 'bac-a-sable') {
       const [nx, ny] = dimensionsBac();
-      res = SC.bacASable(nx, ny, etat.tAir, {vide});
+      res = SC.bacASable(nx, ny, etat.tAir, {vide, vases});
     } else if (partie === 'cycle') {
       res = SC.cycle(etat.tMer);
       res.infos.vent = res.monde.r.vent;
@@ -1039,6 +1039,11 @@
     });
     $('b-effacer').addEventListener('click', () => demander('Tout effacer ? Le bac à sable sera vidé.', () => {
       activer(creerScene('bac-a-sable', {vide: true})); majPanneau(); dessiner();
+    }));
+    $('b-vases').addEventListener('click', () => demander('Charger les vases communicants ? Cette scène remplace le bac à sable actuel.', () => {
+      etat.enMarche = false;
+      activer(creerScene('bac-a-sable', {vases: true}));
+      majBoutons(); majPanneau(); dessiner();
     }));
     $('b-depart').addEventListener('click', () => {
       const p = etat.partie;

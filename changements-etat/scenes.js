@@ -25,15 +25,32 @@
   }
 
   // ---- Bac à sable ---------------------------------------------------------
-  function bacASable(nx, ny, tAir = 20, {vide = false} = {}) {
+  function bacASable(nx, ny, tAir = 20, {vide = false, vases = false} = {}) {
     const monde = new Monde(nx, ny, {
       gParCase: 1, dt: 0.5, relaxAir: 0.002, kEvap: 0.015, kSubl: 0.004, brassage: 0.03, distBrassage: 3, aeration: 0.03,
       convection: 0.8, tChaud: 170, tFroid: -25, evapChaud: 0.05, fenetreAeration: 6, melangeLiquide: 0.03, sitesBulles: true, seuilPluie: 0.06, seuilGivre: 0.3, dispersion: 8, diffGouttelettes: 0.08, depotGouttelettes: 0.01,
       sortieHaut: 0.5 * satLiquide(tAir),
+      vasesCommunicants: true, chaleurAirHumide: true,
     });
     monde.rectangle(0, 0, nx - 1, ny - 1, AIR, tAir);
     const thermometres = [];
-    if (!vide) {
+    if (vases) {
+      // Deux branches de largeurs différentes et un passage plein d'eau sous le verre.
+      const gauche = Math.round(nx * 0.16), droite = Math.round(nx * 0.84);
+      const paroi = Math.max(1, Math.round(nx * 0.014));
+      const milieuG = Math.round(nx * 0.33), milieuD = Math.round(nx * 0.57);
+      const haut = Math.round(ny * 0.26), fond = Math.round(ny * 0.88);
+      const canal = fond - Math.max(4, Math.round(ny * 0.075));
+      monde.rectangle(gauche, haut, gauche + paroi - 1, fond, VERRE, tAir);
+      monde.rectangle(droite - paroi + 1, haut, droite, fond, VERRE, tAir);
+      monde.rectangle(gauche, fond, droite, fond + paroi - 1, VERRE, tAir);
+      monde.rectangle(milieuG, haut, milieuG + paroi - 1, canal, VERRE, tAir);
+      monde.rectangle(milieuD - paroi + 1, haut, milieuD, canal, VERRE, tAir);
+      monde.rectangle(milieuG, canal - paroi + 1, milieuD, canal, VERRE, tAir);
+      monde.rectangle(gauche + paroi, canal + 1, droite - paroi, fond - 1, EAU, tAir);
+      monde.rectangle(gauche + paroi, Math.round(ny * 0.40), milieuG - 1, canal, EAU, tAir);
+      monde.rectangle(milieuD + 1, Math.round(ny * 0.67), droite - paroi, canal, EAU, tAir);
+    } else if (!vide) {
       const u = Math.max(1, Math.min(nx, ny) / 100);
       const sol = ny - 1;
       // Plaque chauffante et bécher d'eau
