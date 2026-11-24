@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Globe · Système solaire en 3D</title>
+    <title>Le système solaire en 3D</title>
     <link rel="stylesheet" href="style.css">
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script defer src="lib/three.min.js"></script>
     <script type="module" src="app.js"></script>
 </head>
 <body>
     <header class="entete">
-        <h1>Système solaire <span>en 3D</span></h1>
+        <h1>Le système solaire <span>en 3D</span></h1>
         <div class="commandes-vue">
             <label for="camera-dropdown">Centrer sur</label>
             <select id="camera-dropdown" disabled>
@@ -41,6 +41,7 @@
                 <p>Les tailles et les distances sont agrandies ou comprimées. Les positions de départ sont illustratives. Les vitesses relatives suivent les périodes des astres.</p>
                 <p><a href="https://nssdc.gsfc.nasa.gov/planetary/factsheet/">Données planétaires NASA/NSSDCA</a></p>
                 <p><a href="https://www.solarsystemscope.com/textures/">Cartes de six planètes et anneaux de Saturne par Solar System Scope</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
+                <p><a href="lib/LICENSE-Three.js.txt">Three.js r128 · Licence MIT</a></p>
             </details>
         </aside>
     </main>

@@ -5,7 +5,7 @@ const parId = id => document.getElementById(id);
 const message = parId('message');
 
 if (!window.THREE) {
-    message.textContent = 'La bibliothèque 3D n’a pas pu être chargée. Vérifie la connexion puis recharge la page.';
+    message.textContent = 'La bibliothèque 3D n’a pas pu être chargée. Recharge la page.';
 } else {
     try {
         demarrer();

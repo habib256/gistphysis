@@ -10,7 +10,7 @@ Applications interactives de physique-chimie et d’astronomie pour la classe. L
 | [Soleil, Terre, Lune](https://habib256.github.io/gistphysis/soleil-terre-lune/index.html) | [`soleil-terre-lune/index.html`](http://localhost:8000/soleil-terre-lune/index.html) | Dans « Saisons », passez du 21 juin au 22 décembre et comparez la direction de l’axe de la Terre dans les deux vues. |
 | [OptGeo web](https://habib256.github.io/gistphysis/optgeo/index.html) | [`optgeo/index.html`](http://localhost:8000/optgeo/index.html) | Ouvrez l’exemple d’autocollimation, puis déplacez un élément et vérifiez que le tracé des rayons se met à jour. |
 | [JSMécavidéo](https://habib256.github.io/gistphysis/jsmecavideo/index.html) | [`jsmecavideo/index.html`](http://localhost:8000/jsmecavideo/index.html) | Choisissez une vidéo, étalonnez l’image, pointez le mobile sur plusieurs images et affichez le graphique. |
-| [Globe](https://habib256.github.io/gistphysis/globe/index.html) | [`globe/index.html`](http://localhost:8000/globe/index.html) | Depuis la vue d’ensemble, choisissez Saturne, faites tourner la caméra pour observer ses anneaux, puis masquez et réaffichez les orbites. |
+| [Le système solaire en 3D](https://habib256.github.io/gistphysis/globe/index.html) | [`globe/index.html`](http://localhost:8000/globe/index.html) | Depuis la vue d’ensemble, choisissez Saturne, faites tourner la caméra pour observer ses anneaux, puis masquez et réaffichez les orbites. |
 | [Orbitarium](https://habib256.github.io/gistphysis/orbitarium/www/index.html) | [`orbitarium/www/index.html`](http://localhost:8000/orbitarium/www/index.html) | Centrez la vue sur Mars, accélérez le temps, puis mettez en pause et vérifiez que le chronomètre s’arrête. |
 | [Équilibrer les équations chimiques](https://habib256.github.io/gistphysis/reactions/index.html) | [`reactions/index.html`](http://localhost:8000/reactions/index.html) | Choisissez un niveau, modifiez un coefficient et comparez les nombres d’atomes des deux côtés avant de valider. |
 | [Où vont les atomes ?](https://habib256.github.io/gistphysis/combustion-atomes/index.html) | [`combustion-atomes/index.html`](http://localhost:8000/combustion-atomes/index.html) | Dans le défi « Carbone », assemblez un atome de carbone et deux atomes d’oxygène pour former du CO₂, puis cliquez sur « Vérifier ». |
@@ -23,7 +23,7 @@ cd gistphysis
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Globe nécessite un accès à Internet pour charger Three.js. Pour la webcam de JSMécavidéo, utilisez l’adresse locale ou la version en ligne en HTTPS.
+Pour la webcam de JSMécavidéo, utilisez l’adresse locale ou la version en ligne en HTTPS.
 
 ## Tests automatisés
 
@@ -54,7 +54,7 @@ node --test reactions/tests/bilan.test.js
 
 Si Chrome est installé ailleurs qu’au chemin macOS prévu par les scripts, indiquez le chemin de son exécutable avec `CHROME_PATH`. Les documentations des applications détaillent les scénarios et les options Firefox. [Changements d’état](changements-etat/README.md#tests) · [Soleil, Terre, Lune](soleil-terre-lune/README.md#technique) · [OptGeo](optgeo/README.md#tests) · [JSMécavidéo](jsmecavideo/README.md)
 
-Pour Globe, Orbitarium et « Où vont les atomes ? », suivez les essais manuels du tableau.
+Pour « Le système solaire en 3D », Orbitarium et « Où vont les atomes ? », suivez les essais manuels du tableau.
 
 ## Autres ressources
 
