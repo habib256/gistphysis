@@ -60,6 +60,7 @@ La forme de `simulation` est celle de `docs/CADRAGE.md`. Champs d'options ajout�
 - **Recherche des solides.** L'original essaie les 2ⁿ ensembles de solides. Ici, on part de l'ensemble du volume précédent, on ajoute le solide le plus sursaturé et on retire celui dont la quantité serait négative. Les conditions d'acceptation sont les mêmes ; l'énumération reste en secours (12 solides au plus). Les autres choix (chaque solide sursaturé ajouté, chaque solide négatif retiré) et l'ensemble des solides introduits sont essayés ensuite, 400 ensembles au plus : le choix le plus fort peut tourner en rond (Zn(s) et Cu²⁺). Si un ensemble est impossible, le dernier arrivé prend la place d'un des autres. Les deux méthodes sont comparées dans `tests/calcul-independants.js`.
 - **Logarithmes.** L'original itère sur les quantités. Sur 64 bits, des espèces rédox passent sous 10⁻³⁰⁸ et deviennent nulles ; l'itération se fait donc sur leur logarithme.
 - **Précision.** L'original calcule sur 80 bits, JavaScript sur 64. Un résidu qui stagne sous 10⁻¹⁰ est accepté après 9 itérations.
+- **Espèces impossibles.** Quand le total d'une loi de conservation est nul et que tous ses termes ont le même signe (sulfure encore dans la burette), ses espèces sont mises exactement à zéro ; l'original les abandonne sous 10⁻²⁰ mol. Une loi à termes des deux signes, comme le bilan des électrons, doit s'équilibrer, si petites que soient les quantités.
 - **Reprises.** Si Newton échoue depuis le point précédent, cinq autres départs suivent, dont le mélange introduit ; le dernier garde l'amortissement de l'original. L'original abandonne au premier échec.
 - **Arrêt anticipé.** Si les 5 premiers volumes n'ont pas de solution, le calcul s'arrête avec une explication.
 - **Constantes modifiées.** Elles servent telles quelles ; l'original les arrondit à 3 chiffres au chargement (unit1.pas:11284). Elles sont retrouvées même si l'ordre des espèces de l'équation diffère.
@@ -87,7 +88,7 @@ Signalé, **non corrigé** faute de source : la composition de 10 espèces organ
 
 - **15 exemples .doz** : mêmes réactions, même nombre de points, mêmes bornes automatiques. Écart relatif à l'étendue de l'axe : 2·10⁻¹³ au plus, 2·10⁻⁹ pour la dérivée du pH.
 - **Fe²⁺ / MnO₄⁻.** Avec les constantes d'ici, les bornes des deux potentiels sont plus hautes de 1,5 et 1,8 mV que dans le fichier. Cause : le fichier a été écrit avec ECS = 0,246 V et des E° calculés à 298 K sur des données à 298,15 K. Avec ces deux hypothèses, ses bornes sont retrouvées à 10⁻¹² près (`tests/calcul-regressions.js`). Le moteur garde 0,2444 V et 298,15 K.
-- **Tirage au hasard** (27/12/2026, non versé dans les tests) : 1 744 dosages, 10 464 points, avec ou sans rédox et Debye-Hückel, métaux compris ; aucun point sans solution, aucune loi violée.
+- **Tirage au hasard** (27/12/2026, non versé dans les tests) : 1 488 dosages, 8 928 points, avec ou sans rédox et Debye-Hückel, métaux compris ; aucun point sans solution, aucune loi violée. S'y ajoutent 264 dosages dilués (NH₃, NH₄⁺, NO₃⁻, H₃PO₄, AgCl, de 10⁻⁹ à 10⁻² mol/L), eux aussi tous résolus.
 - **À chaque point** : matière et charge conservées à 10⁻¹¹ près, lois d'action de masse à 10⁻⁹ près sur log K, aucun solide absent sursaturé.
 - **Calculs indépendants** (bilans écrits à la main, dichotomie) : acide fort, acide éthanoïque, H₃PO₄, Ag⁺ sur Cl⁻ et I⁻, Fe²⁺ sur MnO₄⁻ (bilans et action de masse), Debye-Hückel, dérivées.
 
@@ -96,7 +97,6 @@ Signalé, **non corrigé** faute de source : la composition de 10 espèces organ
 - **Arrondi des constantes.** Comme l'original, le moteur arrondit les log K de la base à 3 chiffres significatifs : jusqu'à 0,05 sur un log K entre 10 et 100, et 0,5 au-delà de 100. `chiffresConstantes` change ce réglage. Les E° ne sont pas arrondis.
 - **Pic de dérivée.** Les dérivées ne sont calculées qu'aux volumes du tracé. Le maximum de dpH/dV est donc sous-estimé si aucun point ne tombe sur l'équivalence ; sa position n'est connue qu'à un pas près. Augmenter le nombre de points resserre l'écart.
 - Les échanges d'électrons portés par l'azote ou le carbone ne sont pas signalés quand le rédox est empêché.
-- Cas connus encore sans solution, rédox autorisé et toutes espèces : NH₃ seul à 10⁻⁶ mol/L ; H₃PO₄ 7,8·10⁻⁴ mol/L avec 4 mL de Na⁺ 6,45·10⁻³ et AgCl(s) 3,5·10⁻⁷ mol/L.
 - Les E° viennent de la base et ignorent les log K modifiés à la main, comme dans l'original.
 - L'original n'a pas été exécuté : la comparaison porte sur ce que contiennent les 15 fichiers. Aucun n'utilise Debye-Hückel.
 - Durées mesurées sur un Mac avec Node seulement ; rien n'a été mesuré sur la tablette.

@@ -219,7 +219,7 @@
     return a ? coupe.replace(/\s+$/, '') + '…' : '';
   }
   function enLignes(s, texte, taille, largeur, max, gras) {
-    const mots = String(texte || '').trim().split(/\s+/).filter(Boolean), lignes = [];
+    const mots = String(texte || '').trim().split(/[ \t\n]+/).filter(Boolean), lignes = [];
     let l = '';
     for (let i = 0; i < mots.length; i++) {
       const essai = l ? l + ' ' + mots[i] : mots[i];
@@ -690,7 +690,7 @@
     const ag = g.length ? axe(e.gaucheAuto !== false, e.yminGauche, e.ymaxGauche, g.map(function (c) { return c.y; })) : null;
     const ad = d.length ? axe(e.droiteAuto !== false, e.yminDroite, e.ymaxDroite, d.map(function (c) { return c.y; })) : null;
     const m = {
-      titre: ui.courbes.lisible(p.titre), cadre: p.cadre !== false, graduations: p.graduations !== false, grilleG: !!p.grilleGauche, grilleD: !!p.grilleDroite,
+      titre: ui.typo(ui.courbes.lisible(p.titre)), cadre: p.cadre !== false, graduations: p.graduations !== false, grilleG: !!p.grilleGauche, grilleD: !!p.grilleDroite,
       couleurs: couleursDe(p), x: x, abscisseV: abV,
       g: ag ? titrer(Object.assign(ag, { visible: true }), p.labelYGauche, p.uniteYGauche, uniques(g)) : { min: 0, max: 10, visible: false, titre: '', unite: '' },
       d: ad ? titrer(ad, p.labelYDroite, p.uniteYDroite, uniques(d)) : null,

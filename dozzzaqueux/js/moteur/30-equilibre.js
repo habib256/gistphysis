@@ -284,7 +284,11 @@
       for (k = 0; k < a.length; k++) if (abs(a[k][1 + j]) > 1e-9) { lois.push(k); coefs.push(a[k][1 + j]); }
       debut.push(lois.length);
     }
-    return { lignes: a, pivots: pivots, debut: Int32Array.from(debut), lois: Int32Array.from(lois), coefs: Float64Array.from(coefs) };
+    var memeSigne = a.map(function (l) {
+      var plus = l.some(function (x) { return x > 1e-9; }), moins = l.some(function (x) { return x < -1e-9; });
+      return !(plus && moins);
+    });
+    return { lignes: a, memeSigne: memeSigne, pivots: pivots, debut: Int32Array.from(debut), lois: Int32Array.from(lois), coefs: Float64Array.from(coefs) };
   }
 
   /** La base convient tant qu'aucune espèce ne dépasse de beaucoup le soluté pivot d'une de ses lois. */
@@ -376,9 +380,13 @@
     return fac;
   }
 
-  /** Plus grand résidu des lois de conservation, chacun rapporté au plus grand terme (956-1003). */
+  /** Plus grand résidu des lois de conservation, chacun rapporté au plus grand terme (956-1003).
+   *  n.loisNulles : lois de total nul dont tous les termes ont le même signe (H2O2 et HO2- quand
+   *  l'eau oxygénée n'est pas encore versée). Leurs espèces sont exactement absentes ; l'original les
+   *  abandonne sous 1e-20 mol. Une loi à termes des deux signes (bilan des électrons) peut et doit
+   *  s'équilibrer, si petites que soient les quantités. */
   function residuConservation(s, n) {
-    var b = n.base, L = echelles(s, n), sommes = new Float64Array(s.rang), pire = 0, j, k;
+    var b = n.base, L = echelles(s, n), sommes = new Float64Array(s.rang), pire = 0, nulles = n.loisNulles = [], j, k;
     for (j = 0; j < s.ns; j++) {
       for (k = b.debut[j]; k < b.debut[j + 1]; k++) sommes[b.lois[k]] += b.coefs[k] * exp(n.lnN[j] - L[b.lois[k]]);
     }
@@ -386,10 +394,7 @@
       var fixe = b.lignes[k][0] * n.solvant - n.totaux[k];
       for (j = 0; j < s.np; j++) fixe += b.lignes[k][1 + s.ns + j] * n.precipites[j];
       var residu = abs(sommes[k] + fixe * exp(-L[k]));
-      // Espèces d'un groupe non encore versé (H2O2 et HO2- au volume 0) : total nul et termes tous de
-      // même signe, donc quantités nulles. Elles sont abandonnées sous 1e-20 mol, comme l'original.
-      if (fixe === 0 && residu > 0.999 && L[k] < LN_NEGLIGEABLE) continue;
-      pire = max(pire, residu);
+      if (fixe === 0 && residu > 0.999 && L[k] < LN_NEGLIGEABLE && b.memeSigne[k]) nulles.push(k); else pire = max(pire, residu);
     }
     return pire;
   }
@@ -429,7 +434,9 @@
     }
     var fac = amortissement(deltas, n.lnN, n.strict);
     for (j = 0; j < s.ns; j++) n.lnN[j] += fac * deltas[j];
-    if (!(fac > 1e-7)) return false;           // divergence : phases incompatibles
+    // Un pas minuscule n'est pas une divergence : une espèce utile tombée à l'état de trace (H2 pour
+    // NH3 très dilué) demande un pas de l'ordre de 1e25 avant de remonter en une itération.
+    if (!(fac > 0)) return false;
     n.solvant += fac * x[s.rang] * d[0];
     for (j = 0; j < s.np; j++) n.precipites[j] += fac * x[s.rang + 1 + j] * d[1 + j];
     return true;
@@ -450,6 +457,15 @@
       if (r <= RESIDU_MAX || calmes > ITERATIONS_PLANCHER) { n.iterations += iter; return true; }
     }
     return false;
+  }
+
+  /** Met à zéro les espèces des lois nulles : la valeur infime où l'itération les laisse n'a pas de
+   *  sens, et pourrait faire croire à un solide sursaturé (Ag2S sans sulfure). */
+  function annuler(s, n) {
+    var b = n.base;
+    for (var j = 0; j < s.ns; j++) {
+      for (var k = b.debut[j]; k < b.debut[j + 1]; k++) if (n.loisNulles.indexOf(b.lois[k]) >= 0) n.lnN[j] = -Infinity;
+    }
   }
 
   /** État de départ : celui fourni (volume précédent), ou « quantite » mol réparties également. */
@@ -479,6 +495,7 @@
       // Un départ déjà proche garde Debye-Hückel tout de suite ; sinon, d'abord le cas idéal.
       if ((essais[i][0] || !o.debye) && !(yield* converger(s, n, initial, o, false))) continue;
       if (o.debye && !(yield* converger(s, n, initial, o, true))) continue;
+      annuler(s, n);
       n.solutes = n.lnN.map(exp);
       n.reprises = max(0, i - (o.depart ? 1 : 0));
       return n;

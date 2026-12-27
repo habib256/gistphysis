@@ -102,12 +102,12 @@
     if (b && !b.disabled) b.focus();
     var saut = document.getElementById('evitement'), cible = pied.querySelector('.principal') || pied.querySelector('.bouton:not(:disabled)');
     saut.hidden = !cible;
-    if (cible) saut.textContent = 'Aller au bouton « ' + cible.textContent + ' »';
+    if (cible) saut.textContent = ui.typo('Aller au bouton « ' + cible.textContent + ' »');
   }
   function dessinerTitre() {
     var e = ui.etat, t = e.simulation.presentation.titre || (e.fichier.nom || '').replace(/\.doz$/i, '');
     if (e.fichier.exemple) t = ui.fichiers.titreExemple(e.fichier.exemple) + (e.modifie ? ' (modifié)' : '');
-    document.getElementById('titre-simulation').textContent = e.accueil ? 'Dozzzaqueux' : (t || 'Nouveau dosage');
+    document.getElementById('titre-simulation').textContent = e.accueil ? 'Dozzzaqueux' : ui.typo(t || 'Nouveau dosage');
   }
   /** Remet onglets, pied et titre en accord avec l'état. */
   etapes.rafraichir = function () {

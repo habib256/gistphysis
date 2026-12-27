@@ -58,6 +58,13 @@
         for (let i = 0; i < n[2].length; i++) r[debut + i] = true;
       }
     }
+    // complexe à ligand nommé, comme dans ui.formule : Fe(Acac)2, Be(H2Citrate), AgGly2, H2Citrate
+    const complexe = /((?:[A-Z][a-z]?\d*)+)(?:\((?=[^()]*[a-zà-ÿ]{2})[A-Za-zÀ-ÿ\d-]+\)\d*|[A-Z][a-z]{2,}\d*)/g;
+    while ((m = complexe.exec(t))) {
+      if (/[A-Za-zÀ-ÿ_]/.test(t[m.index - 1] || '') || m[1].match(/[A-Z][a-z]?/g).some(function (s) { return ELEMENTS.indexOf(' ' + s + ' ') < 0; })) continue;
+      const debut = m.index;
+      m[0].replace(/([A-Za-zÀ-ÿ)])(\d+)/g, function (tout, a, n, i) { for (let k = 1; k <= n.length; k++) r[debut + i + k] = true; return tout; });
+    }
     t.replace(/\](\d+)(?=\((?:aq|s)\))/g, function (tout, n, i) { for (let k = 1; k <= n.length; k++) r[i + k] = true; return tout; });   // Fe4[Fe(CN)6]3(s)
     return r;
   }
@@ -250,7 +257,7 @@
         let min = Infinity, max = -Infinity;
         y.forEach(function (v) { if (v < min) min = v; if (v > max) max = v; });
         etat.textContent = 'Expression correcte.' + (y.length ? ' De ' + ui.ecrireNombre(min, 3) + ' à ' + ui.ecrireNombre(max, 3) + '.' : res ? ' Mais elle n’a aucune valeur définie dans ce dosage.' : '');
-      } else etat.textContent = r.vide ? r.erreur : 'Cette expression n’est pas correcte : ' + r.erreur;
+      } else etat.textContent = ui.typo(r.vide ? r.erreur : 'Cette expression n’est pas correcte : ' + r.erreur);
       etat.className = 'g-etat-expression' + (r.ok ? ' juste' : r.vide ? '' : ' faux');
       if (faute) champ.setAttribute('aria-invalid', 'true'); else champ.removeAttribute('aria-invalid');
       montrer.hidden = !(faute && faute.position >= 0);

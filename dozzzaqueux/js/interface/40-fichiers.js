@@ -87,9 +87,13 @@
       avertissements.push('L’espèce ' + id + ' du fichier n’existe pas dans la base. Elle a été retirée ; le résultat sera différent.');
     });
     avertissements = avertissements.concat(reactionsPerdues(lu.simulation));
+    // Un titre automatique, même celui de 3.51 (« Dosage de 50mL de H[+]… »), est refait d'après les solutions du
+    // fichier, avant l'ouverture : le dosage n'est pas « modifié ». Un titre personnel ne change jamais.
+    var p = lu.simulation.presentation, titre = p.titre || '', garde = typeof opt.titreAuto === 'string' ? opt.titreAuto : null;
+    var auto = garde === null ? ui.especes.estTitreAuto(titre, lu.simulation) : garde !== '' && garde === titre;
+    if (auto) p.titre = ui.especes.titre(lu.simulation);
     ui.remplacer(lu.simulation, opt);
-    var titre = lu.simulation.presentation.titre || '';
-    ui.etat.titreAuto = typeof opt.titreAuto === 'string' ? opt.titreAuto : (ui.especes.estTitreAuto(titre, lu.simulation) ? titre : '');
+    ui.etat.titreAuto = auto ? p.titre : garde || '';
     var pret = ui.etapes.aller(opt.etape || 'graphique', { silencieux: true });
     pret.then(function (ok) {
       var dit = montrerAvertissements(avertissements, opt);

@@ -47,7 +47,7 @@
   // ------------------------------------------------------------------ premier temps : les étapes
   function montrerEtape(f) {
     const p = PHRASES[f.rang];
-    f.phrase.textContent = (f.rang + 1) + '/6. ' + p[1];
+    f.phrase.textContent = ui.typo((f.rang + 1) + '/6. ' + p[1]);
     return ui.etapes.aller(p[0], { silencieux: true }).then(function () {
       if (f !== film || f.temps !== 1) return;
       proteger(f);
@@ -98,7 +98,7 @@
     f.glissiere.value = String(Math.round(1000 * f.t));
     const pH = ui.courbes.pH()[a];
     const volume = ui.ecrireNombre(r.points[a].V * 1000, 4) + ' mL';
-    f.phrase.textContent = 'Volume versé : ' + volume + (pH === null || pH === undefined ? '' : ' ; pH = ' + pH.toFixed(2).replace('.', ',').replace('-', '−'));
+    f.phrase.textContent = ui.typo('Volume versé : ' + volume + (pH === null || pH === undefined ? '' : ' ; pH = ' + pH.toFixed(2).replace('.', ',').replace('-', '−')));
     f.glissiere.setAttribute('aria-valuetext', volume);
     G.demander();
   }

@@ -659,6 +659,64 @@ const scenarios = {
     vrai(web && titres.includes(web[1]), 'titre inconnu : ' + (web && web[1]));
     vrai(!/dark/.test(readdirSync(path.join(RACINE, 'aide')).map(f => readFileSync(path.join(RACINE, 'aide', f), 'utf8')).join('')), 'thème sombre dans l’aide');
     return o;
+  }],
+  117: ['titres automatiques des exemples refaits dès l’ouverture', async () => {
+    const o = await ouvrir(), perso = 'Diagramme de prédominance pour CO2(aq)/HCO3[-]/CO3[2-]', fautes = [], vus = [];
+    const lire = () => ev(o, '({titre: T.e().simulation.presentation.titre, attendu: Dozzz.ui.especes.titre(T.e().simulation), auto: T.e().titreAuto, modifie: T.e().modifie, boite: T.boite(), svg: T.net(new DOMParser().parseFromString(Dozzz.ui.exporter.texteSvg({}), "image/svg+xml").querySelector("title").textContent), barre: T.net(document.getElementById("titre-simulation").textContent), exposants: Dozzz.ui.courbes.lisible(T.e().simulation.presentation.titre)})');
+    await ev(o, 'Dozzz.ui.telecharger = (nom, texte) => { window.enregistre = {nom, texte}; }');
+    const exemples = await ev(o, 'Dozzz.exemples().map(e => e.fichier)'); vrai(exemples.length === 15, exemples.length + ' exemples');
+    for (const n of exemples) {
+      await ev(o, '(async () => { await Dozzz.ui.fichiers.ouvrirExemple(' + J(n) + '); })()'); await graphiquePret(o);
+      const a = await lire(), estPerso = a.titre === perso; vus.push(n + ' : ' + a.titre);
+      if (estPerso ? !/predominance/.test(n) || a.auto : a.titre !== a.attendu || a.auto !== a.titre || !/^Dosage de [\d,]+ mL (de |d’)/.test(a.titre) || /\d\.\d|\dmL|\[/.test(a.titre)) fautes.push(n + ' : ' + J(a));
+      if (a.modifie || a.boite || !a.barre || a.svg !== a.exposants.replace(/\s+/g, ' ')) fautes.push(n + ' : modifié, boîte ou export ' + J(a));
+      await ev(o, 'Dozzz.ui.fichiers.enregistrer()');
+      vrai((await ev(o, 'Dozzz.lireDoz(enregistre.texte).simulation.presentation.titre')) === a.titre, n + ' : titre du .doz enregistré');
+      // Le fichier d'origine, ouvert comme un .doz personnel, puis l'ouverture suivante : aucune question.
+      await ev(o, '(async () => { await Dozzz.ui.fichiers.ouvrirTexte(Dozzz.exemples().find(e => e.fichier === ' + J(n) + ').texte, {nom: "a.doz"}).pret; })()'); await graphiquePret(o);
+      const b = await lire(); if (b.titre !== a.titre || b.modifie) fautes.push(n + ' en .doz : ' + J(b));
+      vrai(await ev(o, 'Promise.race([Dozzz.ui.fichiers.avantRemplacer(), new Promise(r => setTimeout(() => r("question"), 300))])') === true, n + ' : question posée');
+    }
+    if (process.env.DETAIL) console.log(vus.join('\n'));
+    vrai(!fautes.length, fautes.join('\n'));
+    return o;
+  }],
+  118: ['espaces insécables : heure, unités, ponctuation, guillemets', async () => {
+    const mauvais = '/« | »| [:;?!](?=\\s|$)|\\d (?:mL|mol|mV|nm|°C|%)(?![a-z])|\\d h \\d|\\d h\\xa0|\\xa0h \\d/';
+    const chercher = o => ev(o, '(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), f = []; while (w.nextNode()) { const n = w.currentNode; if (!n.parentElement.closest("script, style, code, .lu") && ' + mauvais + '.test(n.data)) f.push(n.data.trim().slice(0, 90)); } return f; })()');
+    const fautes = [], noter = async (o, nom) => (await chercher(o)).forEach(t => fautes.push(nom + ' : ' + t));
+    let o = await ouvrir('', 360, 640);
+    for (const [nom, preparer] of ECRANS) {
+      while (await ev(o, 'T.boite()')) { await touche(o, 'Escape', 'Escape', 27); await pause(100); }
+      if (preparer) await preparer(o);
+      await pause(150); await noter(o, nom);
+    }
+    while (await ev(o, 'T.boite()')) { await touche(o, 'Escape', 'Escape', 27); await pause(100); }
+    await ev(o, 'Dozzz.ui.etapes.aller("graphique")'); await graphiquePret(o);
+    vrai(!new RegExp('\\d (mL|mol)').test(await ev(o, 'Dozzz.ui.exporter.texteSvg({}).replace(/<[^>]*>/g, "\\n")')), 'unité séparée dans le titre du SVG');
+    await ev(o, 'Dozzz.ui.modifier("becher", s => { s.becher.volume = 37; })'); await pause(1300); await recharger(o);
+    const b = await ev(o, 'document.querySelector(".reprise p").textContent');
+    vrai(/ à \d{1,2}\xa0h\xa0\d\d\xa0\?$/.test(b) && /«\xa0.+\xa0»/.test(b), 'bandeau : ' + J(b));
+    await noter(o, 'reprise');
+    if (CAPTURES) await capture(o, path.join(CAPTURES, 'reprise-360.png'));
+    for (const f of readdirSync(path.join(RACINE, 'aide')).filter(f => /html$/.test(f))) {
+      const t = readFileSync(path.join(RACINE, 'aide', f), 'utf8').replace(/<(code|pre|title|script|style)[\s\S]*?<\/\1>/g, '').replace(/<[^>]*>/g, '\n').replace(/&nbsp;/g, '\xa0');
+      const m = /.{0,20}(?:« | »| [:;?!](?=\s|$)|\d (?:mL|mol|mV|nm|°C|%)).{0,20}/.exec(t); if (m) fautes.push('aide/' + f + ' : ' + m[0]);
+    }
+    vrai(!fautes.length, fautes.join('\n'));
+    return o;
+  }],
+  119: ['indices des complexes à ligand nommé, noms numérotés intacts', async () => {
+    const o = await ouvrir(), fautes = [];
+    for (const [id, html, texte] of [['UO2(Acac)[+]', 'UO<sub>2</sub>(Acac)<sup>+</sup>', 'UO₂(Acac)⁺'], ['UO2(salicylate)[+]', 'UO<sub>2</sub>(salicylate)<sup>+</sup>', 'UO₂(salicylate)⁺'],
+      ['Fe(Pent)2(aq)', 'Fe(Pent)<sub>2</sub>(aq)', 'Fe(Pent)₂'], ['Be(H2Citrate)[+]', 'Be(H<sub>2</sub>Citrate)<sup>+</sup>', 'Be(H₂Citrate)⁺'], ['AgGly2[-]', 'AgGly<sub>2</sub><sup>−</sup>', 'AgGly₂⁻'],
+      ['UO3(alpha)(s)', 'UO<sub>3</sub>(alpha)(s)', 'UO₃(alpha)(s)'], ['SO4[2-]', 'SO<sub>4</sub><sup>2−</sup>', 'SO₄²⁻'],
+      ['1-Butanol(aq)', '1-Butanol(aq)', '1-Butanol'], ['Amesite-14A(s)', 'Amesite-14A(s)', 'amesite-14A(s)'], ['Acide 2-hydroxybutanoïque(aq)', 'Acide 2-hydroxybutanoïque(aq)', 'acide 2-hydroxybutanoïque'], ['Cristobalite(alpha)(s)', 'Cristobalite(alpha)(s)', 'cristobalite(alpha)(s)']]) {
+      const r = await ev(o, '(() => { const d = document.createElement("div"); d.appendChild(Dozzz.ui.formule(' + J(id) + ')); return [!!Dozzz.espece(' + J(id) + '), d.querySelector(".formule").innerHTML, Dozzz.ui.formuleTexte(' + J(id) + ')]; })()');
+      if (!r[0] || r[1] !== html || r[2] !== texte) fautes.push(id + ' : ' + J(r));
+    }
+    vrai(!fautes.length, fautes.join('\n'));
+    return o;
   }]
 };
 

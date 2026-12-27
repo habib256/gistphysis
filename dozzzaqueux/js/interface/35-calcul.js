@@ -28,7 +28,7 @@
     return {
       avancer: function (p) {
         var n = Math.floor(100 * p);
-        barre.style.width = n + '%'; texte.textContent = n + ' %'; progres.setAttribute('aria-valuenow', String(n));
+        barre.style.width = n + '%'; texte.textContent = ui.typo(n + ' %'); progres.setAttribute('aria-valuenow', String(n));
         if (n >= palier + 25 && n < 100) { palier = n - n % 25; ui.annoncer('Calcul : ' + palier + ' %'); }
       },
       retirer: function () {

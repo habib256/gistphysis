@@ -171,4 +171,25 @@ rR5.solutes.forEach((e, j) => {
 });
 verifier(infimes > 0, 'R5 : aucune quantité infime dans le cas d’essai');
 
+// Solutions très diluées, rédox autorisé, toutes espèces : NH3 à 1e-6 mol/L, H3PO4 avec des traces d'AgCl.
+[1e-9, 1e-7, 1e-6, 1e-5, 1e-3, 1e-2].forEach((c) => {
+  [[{ 'NH3(aq)': c }, {}], [{ 'NH4[+]': c, 'Cl[-]': c }, {}], [{ 'NO3[-]': c, 'Na[+]': c }, {}], [{ 'AgCl(s)': c }, {}],
+    [{ 'NH3(aq)': c }, { 'H[+]': 0.01, 'Cl[-]': 0.01 }], [{ 'H3PO4(aq)': c }, { 'Na[+]': 0.00645, 'AgCl(s)': 3.49e-7 }],
+    [{ 'H3PO4(aq)': 7.8e-4 }, { 'Na[+]': 0.00645, 'AgCl(s)': c }]].forEach(([b, u]) => {
+    const s = dosage(b, 20, u, 20, { empecherRedox: false, pasAdaptatif: false, nombrePoints: 11 });
+    complet('dilué ' + JSON.stringify([b, u]), s);
+    [0, 1, 4, 20].forEach((v) => verifier(D.calculerPoint(s, v).ok, 'dilué ' + JSON.stringify([b, u]) + ' : calculerPoint à ' + v + ' mL'));
+  });
+});
+// Le bilan des électrons s'équilibre même sous 1e-20 mol : H2 = H2O2 + 2 O2 + ..., P(+III) compté avec H2.
+const sP = dosage({ 'H3PO4(aq)': 7.8e-4 }, 20, { 'AgCl(s)': 3.49e-7 }, 20, avecRedox), qP = D.calculerPoint(sP, 4), nP = {};
+qP.solutes.forEach((e, j) => { nP[e.id] = qP.point.molesSolutes[j]; });
+proche(nP['H2(aq)'] + nP['H2PO3[-]'] + nP['H3PO3(aq)'] + nP['HPO3[2-]'],
+  nP['H2O2(aq)'] + nP['HO2[-]'] + 2 * nP['O2(aq)'] + nP['Ag[2+]'] / 2 + nP['HClO(aq)'] + nP['ClO[-]'], 1e-9, 0, 'dilué : bilan des électrons');
+// Sulfure encore dans la burette : exactement absent au volume 0, donc pas de Ag2S sursaturé.
+const sS = dosage({ 'S2O3[2-]': 1.59e-4, 'Ag[+]': 0.00505 }, 20, { 'S[2-]': 6.42e-4 }, 20);
+complet('groupe non versé, Ag+/S2O3', sS);
+const qS = D.calculerPoint(sS, 0), jS = qS.solutes.findIndex((e) => e.id === 'S[2-]');
+verifier(qS.ok && qS.point.molesSolutes[jS] === 0 && qS.point.logActivites[jS] === -Infinity, 'groupe non versé : sulfure non nul');
+
 bilan('Régressions');

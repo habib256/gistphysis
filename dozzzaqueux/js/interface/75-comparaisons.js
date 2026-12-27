@@ -154,7 +154,7 @@
     }
     function maj() {
       const l = lire();
-      apercu.textContent = l.ok ? 'Valeurs : ' + l.valeurs.map(ui.nombreSaisie).join(' ; ') + (l.p.unite ? ' ' + l.p.unite : '') : l.erreur;
+      apercu.textContent = ui.typo(l.ok ? 'Valeurs : ' + l.valeurs.map(ui.nombreSaisie).join(' ; ') + (l.p.unite ? ' ' + l.p.unite : '') : l.erreur);
       apercu.classList.toggle('faux', !l.ok);
       if (boutons[1].element) boutons[1].element.disabled = !l.ok;
       ui.vider(neutre);
@@ -319,7 +319,7 @@
           x.push(v[0]); y.push(t[1] ? v[1] : null);
         });
         if (!faux && x.length < 1) faux = { champ: lignes[0][0], texte: 'Écrivez au moins une mesure.' };
-        if (faux) { erreur.textContent = faux.texte; erreur.hidden = false; faux.champ.focus(); return false; }
+        if (faux) { erreur.textContent = ui.typo(faux.texte); erreur.hidden = false; faux.champ.focus(); return false; }
         const o = reglageColonne(nom.value.trim() || 'Mesure', y, 0);
         setTimeout(function () { dialogueColonnes('Mesures à tracer', x, [o], true); }, 0);
         return true;

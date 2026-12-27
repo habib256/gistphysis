@@ -507,7 +507,6 @@ try {
   await scenario(58, 'relecture R3, m5 : indices et exposants dessinés, comme ui.formule', async ouvrirO => {
     let o = await ouvrirO('melange_chlorure_iodure_bromure_par_ion_argent.doz');
     const r = await ev(o, "(()=>{const C=" + UI + ".courbes,ecarts=[];let n=0;const M=" + UI + ".moteur;const ids=Dozzz.catalogue().toutes.map(e=>e.id);ids.forEach(id=>{const f=document.createElement('p');f.appendChild(" + UI + ".formule(id));const a=[...f.querySelectorAll('.formule sub,.formule sup')].map(e=>e.tagName+e.textContent).join();const b=C.niveaux(C.lisible(id)).filter(q=>q.n).map(q=>(q.n<0?'SUB':'SUP')+q.t).join();if(/\\d[.]\\d/.test(id))return;n++;if(a&&a!==b)ecarts.push(id+' '+a+' / '+b)});return {n,ecarts}})()");
-    r.ecarts = r.ecarts.filter(t => !/^UO2\((Acac|salicylate)\)/.test(t));      // ui.formule y oublie l'indice
     vrai(r.n > 100 && r.ecarts.length === 0, r.ecarts.length + ' écarts sur ' + r.n + ' : ' + r.ecarts.slice(0, 12).join(' | '));
     const niv = t => ev(o, UI + ".courbes.niveaux(" + JSON.stringify(t) + ").map(m=>m.n<0?'_'+m.t:m.n?'^'+m.t:m.t).join('')");
     for (const [t, v] of [['V0+log10(V)', 'V0+log10(V)'], ['MnO4⁻', 'MnO_4^−'], ['N(Fe(OH)3(s))', 'N(Fe(OH)_3(s))'], ['(×10⁻³ mol)', '(×10^−3 mol)'], ['50mL de SO4²⁻ (0.05 mol/L)', '50mL de SO_4^2− (0.05 mol/L)']]) vrai(await niv(t) === v, t + ' : ' + await niv(t));

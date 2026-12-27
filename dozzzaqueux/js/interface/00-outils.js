@@ -12,8 +12,14 @@
 
   /* ---------------------------------------------------------------- DOM */
 
-  /** Espaces insécables de la typographie française, pour qu'un guillemet ou un « : » ne passe pas seul à la ligne. */
-  function typo(t) { return String(t).replace(/« /g, '«\xa0').replace(/ ([»:;?!])(?=\s|$|[.,)])/g, '\xa0$1').replace(/(\d) (mL|mol|g|ms|°C|%)(?![A-Za-z])/g, '$1\xa0$2'); }
+  /** Espaces insécables de la typographie française, pour qu'un guillemet, un « : » ou une unité ne passe pas seul à
+   *  la ligne : « 50 mL », « 16 h 45 », « 10 000 », « 3 × 10⁻⁴ ». À appeler pour tout texte écrit sans ui.el ni ui.ajouter. */
+  function typo(t) {
+    return String(t).replace(/« /g, '«\xa0').replace(/ ([»:;?!])(?=\s|$|[.,)])/g, '\xa0$1')
+      .replace(/(\d) h (?=\d)/g, '$1\xa0h\xa0').replace(/(\d) (?=\d{3}(?!\d))/g, '$1\xa0').replace(/(\d) × (?=\d)/g, '$1\xa0×\xa0')
+      .replace(/(\d) (mL|mol|mV|mS|ms|nm|°C|[gLVSsh%])(?![A-Za-zÀ-ÿ’])/g, '$1\xa0$2');
+  }
+  ui.typo = typo;
 
   function ajouter(parent, enfants) {
     if (enfants === null || enfants === undefined || enfants === false) return parent;
@@ -92,11 +98,17 @@
   }
   /** Le texte est-il une suite de symboles d'éléments (et non un nom comme « Ethanoate ») ? */
   function estFormule(corps) { return /^(?:[A-Z][a-z]?|\d+(?:[.,]\d+)?|[()\[\]{}.*:,+\-])+$/.test(corps); }
+  /** Faut-il des indices ? Oui aussi pour un complexe au ligand nommé, « UO2(Acac) », « Fe(oxinate)2 », « AgGly2 », ou une
+   *  variété, « UO3(alpha) » ; jamais pour un nom qui porte un numéro, « 1-Butanol », « Amesite-14A ». */
+  function avecIndices(corps) {
+    return estFormule(corps) || (!/\d\.\d+\.\d/.test(corps) && /^(?:[A-Z][a-z]?|[\d.,:])+\([^()]*\)/.test(corps)) ||
+      /^(?:[A-Z][a-z]?\d*)+[A-Z][a-z]{2,}\d*$/.test(corps) && !/^[A-Z][a-z]{2}/.test(corps);
+  }
 
   /** Formule ou nom à écrire dans un texte simple (titre, bouton, message) : « SO₄²⁻ », « acide éthanoïque ». */
   ui.formuleTexte = function (id) {
     var p = decouper(id), corps = p.corps;
-    if (estFormule(corps)) {
+    if (avecIndices(corps)) {
       corps = corps.replace(/([A-Za-z)\]])(\d+)(?![.,\d])/g, function (m, avant, n) {
         return avant + n.split('').map(function (c) { return String.fromCharCode(0x2080 + Number(c)); }).join('');
       });
@@ -134,7 +146,7 @@
   ui.formule = function (id) {
     var f = document.createDocumentFragment(), p = decouper(id);
     var vue = ui.el('span', { classe: 'formule', 'aria-hidden': 'true' });
-    if (estFormule(p.corps)) {
+    if (avecIndices(p.corps)) {
       // Un nombre placé après un symbole ou une parenthèse fermante est un indice ; ailleurs, un coefficient.
       p.corps.split(/(\d+(?:[.,]\d+)?)/).forEach(function (m, i, tous) {
         if (m === '') return;
@@ -364,10 +376,10 @@
     var alerte = ui.el('p', { classe: 'alerte-champ', role: 'status', hidden: true });
     function avertir() {
       var x = o.alerte ? jugerNombre(champ.value, o).x : NaN, t = isNaN(x) ? '' : o.alerte(x);
-      alerte.textContent = t; alerte.hidden = !t;
+      alerte.textContent = typo(t); alerte.hidden = !t;
     }
     function erreur(texte) {
-      message.textContent = texte || ''; message.hidden = !texte;
+      message.textContent = typo(texte || ''); message.hidden = !texte;
       if (texte) champ.setAttribute('aria-invalid', 'true'); else champ.removeAttribute('aria-invalid');
     }
     function lire() { var j = jugerNombre(champ.value, o); erreur(j.texte); return j.x; }

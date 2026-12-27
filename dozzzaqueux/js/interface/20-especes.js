@@ -187,11 +187,11 @@
       ui.vider(liste);
       genre.hidden = reglage.famille !== 'organiques';
       if (trouvees === null) {
-        compte.textContent = 'La formule « ' + texte + ' » n’est pas reconnue. Les majuscules comptent (BaSO4 et non baso4) et les parenthèses ne sont pas acceptées.';
+        compte.textContent = ui.typo('La formule « ' + texte + ' » n’est pas reconnue. Les majuscules comptent (BaSO4 et non baso4) et les parenthèses ne sont pas acceptées.');
         return;
       }
       if (!trouvees.length) {
-        compte.textContent = !texte ? 'Composez une formule.' : 'Aucune espèce ne correspond à « ' + texte + ' ». Essayez la formule (par exemple SO4) ou un autre nom.';
+        compte.textContent = ui.typo(!texte ? 'Composez une formule.' : 'Aucune espèce ne correspond à « ' + texte + ' ». Essayez la formule (par exemple SO4) ou un autre nom.');
         return;
       }
       compte.textContent = trouvees.length === 1 ? '1 espèce trouvée' : trouvees.length + ' espèces trouvées';
@@ -255,7 +255,7 @@
       function convertir() {
         var x = champ.valeur();
         note.hidden = !/^(mol|g)$/.test(unite);            // une concentration ne dépend pas du volume
-        conversion.textContent = isNaN(x) ? '' : 'soit ' + ui.ecrireNombre(especes.convertir(x, unite, o.volume, M), 3) + ' mol/L dans ' + ui.nombreSaisie(o.volume) + ' mL';
+        conversion.textContent = isNaN(x) ? '' : ui.typo('soit ' + ui.ecrireNombre(especes.convertir(x, unite, o.volume, M), 3) + ' mol/L dans ' + ui.nombreSaisie(o.volume) + ' mL');
       }
       var radios = ui.radios('Donner la quantité par', UNITES.map(function (u) {
         unitesVues[u[0]] = u[2];
@@ -346,7 +346,7 @@
     var i = 0, champ = ui.champNombre({ etiquette: 'Concentration', valeur: 0.01, unite: 'mol/L', alerte: alerteForte }), apercu = el('p', { classe: 'note' });
     function montrer() {
       var e = especes.SOLUTIONS[i].especes;
-      ui.vider(apercu).appendChild(document.createTextNode('Contient : '));
+      ui.ajouter(ui.vider(apercu), 'Contient : ');
       Object.keys(e).forEach(function (id, k) { ui.ajouter(apercu, [k ? ', ' : '', e[id] > 1 ? e[id] + ' ' : '', ui.formule(id)]); });
     }
     montrer();
@@ -369,7 +369,7 @@
     function calculer() { var x = champ.valeur(); return isNaN(x) ? null : ui.moteur.diluer(s, action, x); }
     function montrer() {
       var n = calculer();
-      resume.textContent = !n ? '' : 'Volume : ' + ui.nombreSaisie(n.volume) + ' mL. Concentrations multipliées par ' + ui.ecrireNombre(action === 'multiplier' ? champ.valeur() : s.volume / n.volume, 3) + '.';
+      resume.textContent = !n ? '' : ui.typo('Volume : ' + ui.nombreSaisie(n.volume) + ' mL. Concentrations multipliées par ' + ui.ecrireNombre(action === 'multiplier' ? champ.valeur() : s.volume / n.volume, 3) + '.');
     }
     function preparer() {
       var d = DILUTIONS[action];
