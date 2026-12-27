@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Dozzzaqueux — banc d’essai du graphique</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 12px; font: 16px/1.4 system-ui, sans-serif; color: #1b1f24; background: #dfe4ea; }
+  label { margin-right: 12px; } select, button { min-height: 44px; font: inherit; }
+  iframe { display: block; margin: 12px 0; border: 2px solid #1b1f24; background: #fff; }
+  .images { display: grid; grid-template-columns: 1fr 1fr; grid-gap: 12px; } .images img { width: 100%; background: #fff; }
+  pre { padding: 8px; background: #fff; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Banc d’essai du graphique</h1>
+<p>Outil de développement, inutile à l’app. À servir en http:// (« python3 -m http.server » dans le dossier de l’app) : en file://, Chrome interdit de lire le cadre.</p>
+<p><label>Exemple <select id="exemple"></select></label> <label>Taille <select id="taille"></select></label>
+<button id="comparer">Comparer PNG et SVG</button> <button id="mesurer">Mesurer 30 dessins</button></p>
+<iframe id="app" title="Dozzzaqueux" src="../index.html"></iframe>
+<pre id="sortie">Chargement…</pre>
+<div class="images" id="images"></div>
+<script>
+(function () {
+  'use strict';
+  var cadre = document.getElementById('app'), sortie = document.getElementById('sortie'), exemple = document.getElementById('exemple'), taille = document.getElementById('taille');
+  function option(s, v, t) { var o = document.createElement('option'); o.value = v; o.textContent = t; s.appendChild(o); }
+  ['1366x768', '1024x768', '768x1024', '640x360', '360x640'].forEach(function (t) { option(taille, t, t.replace('x', ' × ')); });
+  taille.value = '1024x768';
+  function dimensionner() { var t = taille.value.split('x'); cadre.style.width = t[0] + 'px'; cadre.style.height = t[1] + 'px'; }
+  function ui() { return cadre.contentWindow.Dozzz.ui; }
+  function ouvrir() {
+    ui().fichiers.ouvrirExemple(exemple.value).then(function () { sortie.textContent = 'Ouvert : ' + exemple.value; });
+  }
+  taille.addEventListener('change', dimensionner);
+  exemple.addEventListener('change', ouvrir);
+  dimensionner();
+  cadre.addEventListener('load', function () {
+    var l;
+    try { l = ui().moteur.exemples(); } catch (e) { sortie.textContent = 'Cadre illisible (' + e.message + ') : servez le dossier en http://.'; return; }
+    l.forEach(function (e) { option(exemple, e.fichier, e.fichier); });
+    ouvrir();
+  });
+  document.getElementById('mesurer').addEventListener('click', function () {
+    var G = ui().graphique, n = 0, t = [];
+    (function un() {
+      if (n) t.push(G.ecran.duree);
+      if (n++ < 30) { G.demander(); cadre.contentWindow.requestAnimationFrame(function () { setTimeout(un, 0); }); return; }
+      t.sort(function (a, b) { return a - b; });
+      sortie.textContent = 'Dessin complet : médiane ' + t[15].toFixed(1) + ' ms, le plus long ' + t[t.length - 1].toFixed(1) + ' ms.';
+    })();
+  });
+  document.getElementById('comparer').addEventListener('click', function () {
+    var E = ui().exporter, o = { largeur: 1600, hauteur: 1000 }, zone = document.getElementById('images');
+    zone.textContent = '';
+    [E.canevas(o).toDataURL(), URL.createObjectURL(new Blob([E.texteSvg(o)], { type: 'image/svg+xml' }))].forEach(function (u, i) { var im = new Image(); im.alt = i ? 'SVG' : 'PNG'; im.src = u; zone.appendChild(im); });
+    sortie.textContent = 'À gauche le PNG, à droite le SVG.';
+  });
+})();
+</script>
+</body>
+</html>

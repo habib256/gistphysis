@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>But et limites – Aide de Dozzzaqueux</title>
+<link rel="stylesheet" href="aide.css">
+</head>
+<body>
+<nav class="haut"><a href="index.html">Sommaire de l’aide</a></nav>
+<main>
+<h1>But et limites</h1>
+<p>Dozzzaqueux simule des courbes de dosage (titrage) en solution aqueuse. Vous choisissez ce que contiennent le bécher et la burette. Pour chaque volume versé, le logiciel calcule la quantité de matière de chaque espèce à l’équilibre. Vous pouvez ensuite tracer toute fonction des concentrations et des volumes.</p>
+<p>Les réactions peuvent être acido-basiques, de précipitation, de complexation ou d’oxydoréduction (rédox).</p>
+<h2>Des prévisions thermodynamiques</h2>
+<p>Le logiciel cherche la composition qui rend minimale l’enthalpie libre du système, à 25 °C et à la pression atmosphérique. Vous pouvez modifier les constantes de réaction.</p>
+<p class="encadre"><strong>La vitesse des réactions n’est pas prise en compte.</strong> Une réaction possible mais très lente est supposée terminée. C’est à vous de décocher, à l’étape «&nbsp;Espèces présentes&nbsp;», les espèces qui n’ont pas le temps de se former. Cette remarque compte surtout quand vous autorisez les réactions rédox&nbsp;: un grand nombre d’espèces devient alors possible.</p>
+<h2>Activité d’un soluté</h2>
+<p>Par défaut, l’activité est égale au rapport de la concentration molaire à la concentration de référence, 1 mol/L. Le coefficient d’activité vaut donc 1.</p>
+<p>Avec le réglage «&nbsp;Tenir compte des activités (Debye et Hückel)&nbsp;», le coefficient d’activité γ<sub>i</sub> de chaque ion suit la formule de Debye et Hückel étendue&nbsp;:</p>
+<p class="formule-seule">log γ<sub>i</sub> = − A z<sub>i</sub><sup>2</sup> √I / (1 + B a<sub>i</sub> √I)</p>
+<ul>
+<li>z<sub>i</sub> est le nombre de charge de l’ion&nbsp;;</li>
+<li>a<sub>i</sub> est un paramètre lié à la taille de l’ion, en nanomètres&nbsp;;</li>
+<li>A = 0,5091 et B = 3,286 nm<sup>−1</sup> à 25 °C, pour une force ionique en mol/L (valeurs du programme&nbsp;; l’aide d’origine annonçait 0,5114 et 0,3288, ce dernier nombre pour une taille en ångströms)&nbsp;;</li>
+<li>I est la force ionique, calculée avec les concentrations c<sub>i</sub> de tous les ions&nbsp;:</li>
+</ul>
+<p class="formule-seule">I = ½ Σ z<sub>i</sub><sup>2</sup> c<sub>i</sub></p>
+<p>Restez prudent avec les solutions concentrées. Les résultats ne sont alors qu’approximatifs, même avec Debye et Hückel si la force ionique dépasse 0,1 mol/L.</p>
+<p class="suite">Suite : <a href="construction_pas_a_pas.html">construire un dosage pas à pas</a></p>
+</main>
+<footer><p>D’après l’aide de Dozzzaqueux 3.51 de Jean-Marie Biansan (GNU GPL v2 ou ultérieure), adaptée à la version web.</p></footer>
+</body>
+</html>

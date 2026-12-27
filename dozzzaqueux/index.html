@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dozzzaqueux — courbes de dosage</title>
+<meta name="description" content="Simulation de courbes de dosage en solution aqueuse, d’après Dozzzaqueux 3.51 de Jean-Marie Biansan (licence GNU GPL).">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/dozzzaqueux.css">
+<link rel="stylesheet" href="css/graphique.css">
+</head>
+<body>
+<!-- Dozzzaqueux web : d'après Dozzzaqueux 3.51 de Jean-Marie Biansan (GNU GPL v2 ou ultérieure). Aucune ressource extérieure. -->
+<div id="app" class="accueil">
+  <header id="barre">
+    <button type="button" class="bouton-barre" id="bouton-menu" aria-haspopup="dialog"><span>Menu</span></button>
+    <h1 id="titre-simulation">Dozzzaqueux</h1>
+    <button type="button" class="bouton-barre" id="bouton-reglages" aria-haspopup="dialog"><span>Réglages</span></button>
+    <button type="button" class="bouton-barre" id="bouton-plein-ecran" hidden><span>Plein écran</span></button>
+  </header>
+  <nav id="etapes" aria-label="Étapes du dosage"></nav>
+  <main id="panneau" tabindex="0"><button type="button" class="bouton" id="evitement" hidden>Aller au bouton suivant</button></main>
+  <footer id="pied"></footer>
+</div>
+<div id="message" class="message" role="status" hidden></div>
+<div id="annonces" class="lu" aria-live="polite"></div>
+<noscript><p>Dozzzaqueux a besoin de JavaScript.</p></noscript>
+<script src="js/moteur/00-base.js"></script>
+<script src="js/moteur/10-donnees.js"></script>
+<script src="js/moteur/20-especes.js"></script>
+<script src="js/moteur/30-equilibre.js"></script>
+<script src="js/moteur/40-dosage.js"></script>
+<script src="js/moteur/50-expressions.js"></script>
+<script src="js/moteur/60-doz.js"></script>
+<script src="js/moteur/70-indicateurs.js"></script>
+<script src="js/moteur/exemples-embarques.js"></script>
+<script src="js/interface/00-outils.js"></script>
+<script src="js/interface/05-moteur.js"></script>
+<script src="js/interface/10-etat.js"></script>
+<script src="js/interface/20-especes.js"></script>
+<script src="js/interface/30-etapes.js"></script>
+<script src="js/interface/35-calcul.js"></script>
+<script src="js/interface/40-fichiers.js"></script>
+<script src="js/interface/50-resultats.js"></script>
+<script src="js/interface/55-courbes.js"></script>
+<script src="js/interface/60-graphique.js"></script>
+<script src="js/interface/62-gestes.js"></script>
+<script src="js/interface/65-export.js"></script>
+<script src="js/interface/70-film.js"></script>
+<script src="js/interface/75-comparaisons.js"></script>
+<script src="js/interface/90-app.js"></script>
+</body>
+</html>

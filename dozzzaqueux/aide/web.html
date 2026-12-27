@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>La version web – Aide de Dozzzaqueux</title>
+<link rel="stylesheet" href="aide.css">
+</head>
+<body>
+<nav class="haut"><a href="index.html">Sommaire de l’aide</a></nav>
+<main>
+<h1>La version web</h1>
+<p>Cette version reprend Dozzzaqueux 3.51 de Jean-Marie Biansan. Elle fonctionne dans le navigateur, sans Internet une fois chargée, et n’envoie aucune donnée.</p>
+<h2>Ce qui change</h2>
+<div class="defile"><table>
+<tr><th>Dozzzaqueux 3.51</th><th>Version web</th></tr>
+<tr><td>Espèces choisies dans des tableaux</td><td>Une recherche par nom, par formule ou par famille</td></tr>
+<tr><td>Départ sur le bécher vide</td><td>Accueil avec exemples et formulaire «&nbsp;Composer un dosage&nbsp;»</td></tr>
+<tr><td>Enregistrement à la dernière étape</td><td>Enregistrement dès qu’il y a une espèce</td></tr>
+<tr><td>Pas de lecture directe sur la courbe</td><td>Réticule et zoom, au doigt, à la souris ou au clavier</td></tr>
+<tr><td>Changer l’option rédox n’a d’effet qu’après avoir revalidé la burette</td><td>L’étape «&nbsp;Espèces&nbsp;» est aussitôt marquée «&nbsp;à refaire&nbsp;»</td></tr>
+<tr><td>Arrêt du calcul par Échap, avec confirmation</td><td>Bouton «&nbsp;Arrêter&nbsp;» visible, ou Échap</td></tr>
+</table></div>
+<h2>Ce qui n’existe pas</h2>
+<ul>
+<li>L’impression directe&nbsp;: exportez l’image, puis imprimez-la depuis un document.</li>
+<li>Les images JPEG et BMP&nbsp;: le PNG et le SVG les remplacent.</li>
+<li>Le choix des polices et de la langue.</li>
+</ul>
+<h2>Défauts corrigés</h2>
+<ul>
+<li>Un faisceau sur une concentration de la burette modifiait le bécher.</li>
+<li>Le potentiel rédox d’un couple contenant un solide vérifiait la présence d’une autre espèce que ce solide.</li>
+<li>Dans le tableau exporté, une valeur non calculée pouvait être écrite 0.</li>
+<li>Dans la base, la composition de Cu(SCN)<sub>4</sub><sup>2−</sup> et la charge de cinq autres ions étaient fausses.</li>
+<li>L’aide d’origine annonçait 0,246&nbsp;V pour l’électrode au calomel (ECS), alors que le calcul utilise 0,2444&nbsp;V. La valeur utilisée est maintenant affichée.</li>
+</ul>
+<h2>Raccourcis clavier</h2>
+<div class="defile"><table>
+<tr><th>Touche</th><th>Effet</th></tr>
+<tr><td><kbd>Ctrl</kbd> + <kbd>O</kbd></td><td>ouvrir un fichier</td></tr>
+<tr><td><kbd>Ctrl</kbd> + <kbd>S</kbd></td><td>enregistrer</td></tr>
+<tr><td><kbd>Échap</kbd></td><td>arrêter un calcul, ou fermer une boîte</td></tr>
+<tr><td><kbd>←</kbd> et <kbd>→</kbd> sur les étapes</td><td>passer d’une étape à l’autre</td></tr>
+<tr><td><kbd>←</kbd> et <kbd>→</kbd> sur le graphique</td><td>déplacer le réticule d’un point</td></tr>
+<tr><td><kbd>+</kbd>, <kbd>−</kbd> et <kbd>0</kbd> sur le graphique</td><td>agrandir, réduire, tout voir</td></tr>
+</table></div>
+<h2>Ce qui n’a pas été vérifié</h2>
+<ul>
+<li>Les constantes viennent de la base de l’original. Elles n’ont pas été recontrôlées une par une.</li>
+<li>Dozzzaqueux 3.51 n’a pas été exécuté pour comparer. Les échelles automatiques ont été comparées à celles enregistrées dans ses 15 fichiers d’exemple. Elles concordent, sauf pour les potentiels de l’exemple «&nbsp;Ions fer(II) par le permanganate&nbsp;»&nbsp;: 1,5 et 1,8 mV d’écart, sans explication démontrée.</li>
+<li>Aucun de ces exemples n’utilise le modèle de Debye et Hückel.</li>
+<li>L’ouverture par Dozzzaqueux 3.51 d’un fichier .doz créé ici n’a pas été essayée, ni celle d’un fichier .rw3 par Regressi.</li>
+</ul>
+<h2>Limite connue</h2>
+<p>Avec le rédox autorisé et toutes les espèces cochées, certains calculs n’aboutissent pas, par exemple les ions mercure(II) avec les ions cyanure. Décochez les espèces peu plausibles.</p>
+</main>
+<footer><p>D’après l’aide de Dozzzaqueux 3.51 de Jean-Marie Biansan (GNU GPL v2 ou ultérieure), adaptée à la version web.</p></footer>
+</body>
+</html>

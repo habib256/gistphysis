@@ -48,4 +48,5 @@ Classement fait le 20/11/2026 pour un collège à La Réunion qui a des 6e, des 
 
 À ne pas confondre avec les inspirations ci-dessus : ici, c’est un vrai portage du code, permis par la licence.
 
-- **OptGeo**, optique géométrique, de Jean-Marie Biansan (GPL v2 ou plus) : portage en cours dans `optgeo/`.
+- **OptGeo**, optique géométrique, de Jean-Marie Biansan (GPL v2 ou plus) : portage dans `optgeo/`.
+- **Dozzzaqueux**, simulation de dosages, de Jean-Marie Biansan (GPL v2 ou plus) : portage dans `dozzzaqueux/`.
