@@ -40,6 +40,7 @@ class WebcamPlayer {
         this.isRecording = false;
         this.isRecorded = false;
         this.enDeplacement = false;
+        this.imageGardee = null;  // dernière image reçue de la caméra (voir garderImage)
 
         if (!window.isSecureContext) {
             this.erreur = 'Caméra indisponible : le navigateur ne l’autorise que sur une adresse sécurisée (https://…). Ouvre le site en https, ou utilise une vidéo de la liste.';
@@ -94,6 +95,7 @@ class WebcamPlayer {
         this.isPlaying = false;
         this.image = k;
         this.frameIndex = k;
+        this.imageDepuis = Infinity; // fixé par draw() (voir gesteSurAutreImage)
         this.majBoutonLecture();
         return true;
     }
@@ -138,6 +140,7 @@ class WebcamPlayer {
 
     draw() {
         background(0);
+        if (this.isLoaded && !this.isRecorded) this.imageGardee = garderImage(this.cam, this.imageGardee);
         if (this.erreur) {
             messageSurImage(this.erreur);
         } else if (this.isRecorded && this.images[this.image]) {
@@ -148,8 +151,9 @@ class WebcamPlayer {
                 this.frameIndex = this.image;
             }
             drawingContext.drawImage(this.images[this.image], 0, 0, width, height);
-        } else if (this.isLoaded && this.cam && this.cam.videoWidth > 0) {
-            drawingContext.drawImage(this.cam, 0, 0, width, height);
+            if (this.imageDepuis === Infinity) this.imageDepuis = performance.now();
+        } else if (this.imageGardee) {
+            drawingContext.drawImage(this.imageGardee, 0, 0, width, height);
             if (this.isRecording) {
                 push();
                 noStroke();
@@ -216,7 +220,7 @@ class WebcamPlayer {
         this.image = 0;
         const capturer = (instant) => {
             const w = this.cam.videoWidth, h = this.cam.videoHeight;
-            if (!w || !h || !this.isRecording) return;
+            if (!w || !h || !this.isRecording || this.cam.readyState < 2) return; // pas d'image noire
             const c = document.createElement('canvas');
             c.width = w;
             c.height = h;

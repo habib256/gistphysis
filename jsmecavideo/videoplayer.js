@@ -4,6 +4,22 @@
 // qui s'accumule). Un déplacement n'est terminé qu'à l'événement « seeked » : tant que
 // l'image demandée n'est pas affichée, on n'accepte pas de nouveau point.
 
+// Garde la dernière image décodée d'un élément vidéo dans un canevas hors écran. Pendant une
+// recherche ou un décodage lent, l'élément n'a pas d'image (le dessiner ne fait rien, ou donne du
+// noir) : on ne copie pas, et l'image gardée reste affichée. Le canevas n'est créé qu'une fois
+// par vidéo (ou si les dimensions changent). Renvoie null tant qu'aucune image n'a été décodée.
+function garderImage(elt, gardee) {
+    const w = elt.videoWidth, h = elt.videoHeight;
+    if (elt.readyState < 2 || elt.seeking || !w || !h) return gardee;
+    if (!gardee || gardee.width !== w || gardee.height !== h) {
+        gardee = document.createElement('canvas');
+        gardee.width = w;
+        gardee.height = h;
+    }
+    gardee.getContext('2d').drawImage(elt, 0, 0, w, h);
+    return gardee;
+}
+
 class VideoPlayer {
     // framerate : images par seconde DU FICHIER (pour aller d'image en image) ;
     // nbImages : nombre d'images du fichier (ffprobe), car la durée annoncée par le navigateur
@@ -19,6 +35,10 @@ class VideoPlayer {
         this.image = 0;             // numéro de l'image affichée (0 = première)
         this.enDeplacement = false; // vrai entre une demande de position et l'événement seeked
         this.isPlaying = false;
+        this.debutAttente = 0;      // début de l'attente d'une image (performance.now), 0 sinon
+        this.derniereDemande = 0;   // instant de la dernière demande d'image
+        this.imageDepuis = 0;       // instant où l'image demandée a été dessinée (Infinity : pas encore)
+        this.imageGardee = null;    // dernière image décodée (canevas), voir garderImage
 
         const elt = document.createElement('video');
         elt.muted = true;
@@ -87,6 +107,7 @@ class VideoPlayer {
         }).then(blob => {
             if (this.retire) return;
             this.urlObjet = URL.createObjectURL(blob);
+            this.debutAttente = this.derniereDemande = performance.now(); // fichier reçu : il ne reste qu'à le décoder
             this.elt.src = this.urlObjet;
         }).catch(repli);
     }
@@ -129,6 +150,8 @@ class VideoPlayer {
         if (k === this.image && !this.enDeplacement && !this.elt.seeking && this.indiceImage() === k) {
             return true; // déjà affichée
         }
+        if (this.dureeAttente() === 0) this.debutAttente = performance.now(); // sinon l'attente continue
+        this.derniereDemande = performance.now();
         this.image = k;
         this._cible = cible;
         this._essais = 0;
@@ -140,6 +163,12 @@ class VideoPlayer {
         return true;
     }
 
+    // Depuis combien de temps (ms) attend-on une image demandée ? 0 si on n'attend rien
+    dureeAttente() {
+        if (this.isLoaded && !this.enDeplacement) this.debutAttente = 0;
+        return this.debutAttente ? performance.now() - this.debutAttente : 0;
+    }
+
     _surSeeked() {
         if (this._cible === undefined || this.elt.seeking) return;
         this._verifierPosition(false);
@@ -149,9 +178,18 @@ class VideoPlayer {
     // grandit pendant le décodage), puis on signale que le déplacement est impossible.
     _verifierPosition(secours) {
         if (!this.enDeplacement) return;
+        // Pas encore d'image décodée (appareil lent) : on attend, sans accepter de point
+        if (this.elt.seeking || !this._imageDecodee()) {
+            clearTimeout(this._secours);
+            this._secours = setTimeout(() => this._verifierPosition(secours), 100);
+            return;
+        }
         const k = this.indiceImage();
         if (k === this.image) {
+            this.imageGardee = garderImage(this.elt, this.imageGardee);
             this.enDeplacement = false;
+            this.imageDepuis = Infinity; // fixé par draw()
+            this.debutAttente = 0;
             clearTimeout(this._secours);
             return;
         }
@@ -165,6 +203,23 @@ class VideoPlayer {
         clearTimeout(this._secours);
         this.deplacementImpossible = true;
         this.image = k;
+    }
+
+    // L'élément vidéo donne-t-il vraiment une image ? (une lecture d'un pixel par recherche)
+    _imageDecodee() {
+        if (this.elt.readyState < 2) return false;
+        if (!this._sonde) {
+            const c = document.createElement('canvas');
+            c.width = c.height = 1;
+            this._sonde = c.getContext('2d');
+        }
+        this._sonde.clearRect(0, 0, 1, 1);
+        this._sonde.drawImage(this.elt, 0, 0, 1, 1);
+        try {
+            return this._sonde.getImageData(0, 0, 1, 1).data[3] > 0;
+        } catch (e) {
+            return true; // app ouverte en file:// : lecture des pixels interdite
+        }
     }
 
     // Navigation manuelle (boutons, flèches, curseur, Début) : l'élève choisit son image ;
@@ -190,6 +245,10 @@ class VideoPlayer {
         } else {
             if (this.image >= this.derniereImage()) this.allerImage(0);
             this.isPlaying = true;
+            // La lecture remplace la recherche en cours : la position avance, il n'y a plus d'image
+            // précise à vérifier (pause et fin de lecture relancent une vraie recherche)
+            this.enDeplacement = false;
+            clearTimeout(this._secours);
             const lecture = this.elt.play();
             if (lecture && lecture.catch) lecture.catch(() => { if (this.isPlaying) this.pause(true); });
         }
@@ -253,10 +312,12 @@ class VideoPlayer {
     // Dessine l'image courante sur tout le canevas (le canevas a les proportions de la vidéo)
     draw() {
         background(0);
+        if (this.isLoaded) this.imageGardee = garderImage(this.elt, this.imageGardee);
         if (this.erreur) {
             messageSurImage(this.erreur);
-        } else if (this.isLoaded && this.dims()) {
-            drawingContext.drawImage(this.elt, 0, 0, width, height);
+        } else if (this.imageGardee) {
+            drawingContext.drawImage(this.imageGardee, 0, 0, width, height);
+            if (this.imageDepuis === Infinity && !this.enDeplacement) this.imageDepuis = performance.now();
             if (this.isPlaying) this.image = Math.min(this.indiceImage(), this.derniereImage());
         } else {
             const pct = this.chargement > 0 && this.chargement < 1 ? ' ' + Math.round(this.chargement * 100) + ' %' : '';
@@ -297,6 +358,8 @@ class VideoPlayer {
 
     removeElements() {
         this.retire = true;
+        this.enDeplacement = false;
+        this.imageGardee = null;
         clearTimeout(this._secours);
         document.removeEventListener('visibilitychange', this._surVisibilite);
         this.elt.removeEventListener('loadeddata', this._surDonnees);

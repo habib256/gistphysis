@@ -972,18 +972,28 @@ try {
     }
     // 3. Garde des questions : fil principal bloqué, toucher parti 80 ms après l'ouverture → ignoré
     {
-      let effaces = 0, temoins = 0;
-      for (let essai = 0; essai < 3; essai++) {
+      // Machine chargée : le clic peut arriver plus de 400 ms après l'affichage de la question, et
+      // l'app a alors raison de l'accepter. On mesure cet écart (e.timeStamp du clic moins l'heure
+      // d'affichage, comme l'app) et on rejoue l'essai s'il dépasse 400 ms (15 tentatives au plus).
+      let effaces = 0, temoins = 0, valides = 0;
+      const ecarts = [];
+      for (let essai = 0; essai < 15 && valides < 3; essai++) {
         const o = await onglet(1024, 768, {tactile: true});
         const p = await ecranDe(o, 200, 100); await toucher(o, p.x, p.y); await pause(300);
         // Ouvre la question, puis bloque le fil principal 1 s
         await ev(o, `(()=>{const s=document.getElementById('choix-video');s.value='1';s.dispatchEvent(new Event('change'));
+          window.__clic=[];document.addEventListener('click',e=>__clic.push(e.timeStamp),true);
+          requestAnimationFrame(()=>requestAnimationFrame(()=>{window.__affichee=performance.now();}));
           setTimeout(()=>{const t=performance.now();while(performance.now()-t<1000){}},0);})()`);
         const b = await ev(o, `(()=>{const r=document.getElementById('confirmation-oui').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
         await pause(80);
         await o.c.send('Input.dispatchMouseEvent', {type: 'mousePressed', x: b.x, y: b.y, button: 'left', buttons: 1, clickCount: 1}, o.s);
         await o.c.send('Input.dispatchMouseEvent', {type: 'mouseReleased', x: b.x, y: b.y, button: 'left', buttons: 0, clickCount: 1}, o.s);
         await pause(1500);
+        const ecart = await ev(o, `__clic.length&&window.__affichee?Math.round(__clic[0]-__affichee):null`);
+        ecarts.push(ecart);
+        if (ecart === null || ecart >= 400) { await fermer(o); continue; } // essai non valable
+        valides++;
         if (await ev(o, `data.getTotalPointCount()===0`)) effaces++;
         // Témoin : le même clic, bien après l'affichage, est pris en compte
         await o.c.send('Input.dispatchMouseEvent', {type: 'mousePressed', x: b.x, y: b.y, button: 'left', buttons: 1, clickCount: 1}, o.s);
@@ -992,7 +1002,7 @@ try {
         if (await ev(o, `data.getTotalPointCount()===0 && document.getElementById('confirmation').hidden`)) temoins++;
         await fermer(o);
       }
-      verifier('question : un clic parti 80 ms après l’ouverture (fil principal bloqué 1 s) est ignoré ; le même clic 1,5 s plus tard est pris en compte (3 essais)', effaces === 0 && temoins === 3, {travailEfface: effaces, temoins});
+      verifier('question : un clic parti 80 ms après l’ouverture (fil principal bloqué 1 s) est ignoré ; le même clic 1,5 s plus tard est pris en compte (3 essais)', valides === 3 && effaces === 0 && temoins === 3, {travailEfface: effaces, temoins, essaisValables: valides, ecartsMs: ecarts});
     }
     // 4. Réticule clavier puis souris : la souris reprend la main
     {

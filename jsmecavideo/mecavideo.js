@@ -569,6 +569,25 @@ function finDeVideo() {
   return data.mobileAPointer(k) < 0 && k + imagesParPoint > lect.derniereImage() && k === data.derniereImagePointee();
 }
 
+// Attente d'une image (appareil lent, décodage bloqué) : rien au début (une recherche normale est
+// bien plus courte), puis une consigne d'attente, puis un conseil. null s'il n'y a rien à dire.
+// Le conseil compte depuis la dernière demande : flèche maintenue ou curseur glissé longtemps ne
+// sont pas un blocage.
+const ATTENTE_VISIBLE = 1000, ATTENTE_LONGUE = 6000; // ms
+function attenteLongue(lect) {
+  return !!lect && !!lect.dureeAttente && lect.dureeAttente() > 0 && performance.now() - lect.derniereDemande >= ATTENTE_LONGUE;
+}
+function consigneAttente() {
+  const lect = lecteur();
+  const duree = lect && lect.dureeAttente ? lect.dureeAttente() : 0;
+  if (attenteLongue(lect)) {
+    return data.getTotalPointCount() > 0
+      ? '⚠️ Image bloquée : recharge la page, puis choisis « Reprendre » (points gardés).'
+      : '⚠️ Image bloquée : recharge la page.';
+  }
+  return duree >= ATTENTE_VISIBLE ? '⏳ L’image se prépare : attends un instant.' : null;
+}
+
 function consigneAction() {
   const temp = messagePointageTactile() || messageTemporaireActif();
   if (temp) return temp;
@@ -583,6 +602,8 @@ function consigneAction() {
   if (source === 'webcam' && lect && !lect.isRecorded) {
     return lect.isRecording ? '⏺ Enregistrement… Touche ● pour l’arrêter.' : '📷 Filme le mouvement : bouton ● pour enregistrer, puis pointe image par image.';
   }
+  const attente = consigneAttente();
+  if (attenteLongue(lect)) return attente;
   if (!lect || !lect.isLoaded) return 'Chargement de la vidéo…';
   if (lect.deplacementImpossible) return '⛔ Ce serveur ne donne pas les images une à une : pointage impossible.';
   if (etat === 'Calibration') {
@@ -593,6 +614,7 @@ function consigneAction() {
     }
     return calibrator.getInstructionMessage(clavier.actif ? 'clavier' : tactile ? 'tactile' : 'souris');
   }
+  if (attente) return attente;
   if (lect.isPlaying) return '▶ Lecture… Pointer met la vidéo en pause.';
   if (finDeVideo()) return '🎬 Fin de la vidéo : dernière image pointée.';
   const m = mobileCourant();
@@ -708,20 +730,15 @@ function traiterPointage(x, y) {
     return;
   }
   if (lect.enDeplacement) {
-    afficherMessageTemporaire('⏳ La vidéo avance : pointe dans un instant.', 1500);
+    if (revenirImageDeTravail(lect)) return; // fin de lecture : inutile d'attendre la dernière image
+    // Attente déjà annoncée par la consigne : elle disparaît dès que l'image arrive
+    if (consigneAttente()) annoncer(consigneAttente());
+    else afficherMessageTemporaire('⏳ La vidéo avance : pointe dans un instant.', 1500);
     return;
   }
   // Après une lecture : on revient d'abord à l'image de travail (celle qui suit le dernier
   // point ; la première s'il n'y a pas de point et que la lecture est allée jusqu'au bout)
-  if (lect.aLu) {
-    lect.aLu = false;
-    const cible = imageDeTravail(lect);
-    if (cible !== lect.image) {
-      lect.allerImage(cible);
-      afficherMessageTemporaire('↩ Retour à l’image de travail (image ' + cible + ') : pointe maintenant.', 3500);
-      return;
-    }
-  }
+  if (revenirImageDeTravail(lect)) return;
 
   const k = lect.image;
   let m = data.mobileAPointer(k);
@@ -747,6 +764,17 @@ function traiterPointage(x, y) {
     if (tousPointes) lect.allerImage(imageDeReprise());
   }
   sauvegarderSeance();
+}
+
+// Premier toucher après une lecture : retour à l'image de travail. Vrai si l'image change.
+function revenirImageDeTravail(lect) {
+  if (!lect.aLu) return false;
+  lect.aLu = false;
+  const cible = imageDeTravail(lect);
+  if (cible === lect.image) return false;
+  lect.allerImage(cible);
+  afficherMessageTemporaire('↩ Retour à l’image de travail (image ' + cible + ') : pointe maintenant.', 3500);
+  return true;
 }
 
 // Image de travail après une lecture : celle qui suit le dernier point ; sans point, l'image

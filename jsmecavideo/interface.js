@@ -432,9 +432,40 @@ function pouceAuRepos() {
     pointeurTactile.ecartMax < POUCE_IMMOBILE;
 }
 
+// Image sur laquelle un geste commence : son numéro, -1 si elle n'est pas encore affichée,
+// null si c'est sans importance (lecture en cours, étalonnage)
+function imageDuGeste() {
+  const l = lecteur();
+  if (etat !== 'Pointage' || !l || l.isPlaying) return null;
+  return !l.isLoaded || l.enDeplacement ? -1 : l.image;
+}
+
+// Geste commencé sur une autre image que celle affichée à l'instant t : la position visée ne vaut
+// pas pour la nouvelle image… sauf si elle est affichée depuis IMAGE_VUE ms : l'élève a alors eu
+// le temps de la voir et d'ajuster (visée longue à la loupe)
+const IMAGE_VUE = 300; // ms
+function gesteSurAutreImage(depart, t) {
+  const l = lecteur();
+  if (depart === null || depart === undefined || etat !== 'Pointage' || !l || l.isPlaying || depart === l.image) return false;
+  return !l.pret() || t - (l.imageDepuis || 0) < IMAGE_VUE;
+}
+
+const MESSAGE_AUTRE_IMAGE = '⏳ L’image change : regarde la nouvelle avant de viser.';
+
+// Refuse (avec un message) un tel point quand la nouvelle image est affichée ; sinon,
+// traiterPointage dit lui-même pourquoi il attend
+function refuserAutreImage(depart, t) {
+  const l = lecteur();
+  if (!gesteSurAutreImage(depart, t) || !l.pret() || l.deplacementImpossible) return false;
+  // Après une lecture, ce toucher ramène à l'image de travail, comme tout premier toucher
+  if (!revenirImageDeTravail(l)) afficherMessageTemporaire('⏳ L’image a changé pendant ton geste : pointe à nouveau.', 2500);
+  return true;
+}
+
 // Nouveau geste au doigt en p (pixels CSS du canevas), identifiant id, instant t
 function commencerGeste(p, id, t) {
   pointeurTactile.actif = true;
+  pointeurTactile.imageDepart = imageDuGeste();
   pointeurTactile.id = id;
   pointeurTactile.x = p.x;
   pointeurTactile.y = p.y;
@@ -565,7 +596,7 @@ function installerPointageTactile(elt) {
       afficherMessageTemporaire('Doigt resté immobile au bord : rien n’est enregistré. Pour pointer près du bord, touche brièvement ou fais glisser.', 4000);
       return;
     }
-    if (garde) {
+    if (garde && !refuserAutreImage(pointeurTactile.imageDepart, instant)) {
       const q = versVideo(r.x, r.y);
       traiterPointage(q.x, q.y);
     }
@@ -617,6 +648,7 @@ function installerPointageTactile(elt) {
     souris.glisse = calibrator && calibrator.state === 'waiting_point2' ? 0 : pointEtalonnageProche(p);
     if (souris.glisse) calibrator.debutGlisser(souris.glisse);
     souris.ignorerClic = false;
+    souris.imageDepart = imageDuGeste();
   });
   window.addEventListener('mouseup', () => {
     if (souris.glisse) {
@@ -648,6 +680,9 @@ function installerPointageTactile(elt) {
     }
     const p = coordonneesCanvas(elt, e.clientX, e.clientY);
     if (!estDansImage(p)) return;
+    const depart = souris.imageDepart;
+    souris.imageDepart = null;
+    if (refuserAutreImage(depart, instantEvenement(e))) return;
     const v = versVideo(p.x, p.y);
     traiterPointage(v.x, v.y);
   });
@@ -782,6 +817,7 @@ function loupeVisible() {
 function messagePointageTactile() {
   if (!pointeurTactile.actif) return null;
   if (!pointeurTactile.dansImage) return '✋ Relâche ici pour annuler, ou reviens sur l’image.';
+  if (gesteSurAutreImage(pointeurTactile.imageDepart, performance.now())) return MESSAGE_AUTRE_IMAGE;
   if (pointeurTactile.glisse) return '🔍 Regarde la loupe : glisse doucement pour placer ce bout, puis relâche.';
   if (pouceAuRepos() && performance.now() - pointeurTactile.depart.t >= POUCE_DUREE) {
     return '✋ Doigt immobile au bord : relâcher n’enregistrera rien. Pour pointer ici, fais-le glisser un peu.';
@@ -841,8 +877,7 @@ function sourceLoupe() {
   const l = typeof lecteur === 'function' ? lecteur() : null;
   if (!l || l.erreur) return null;
   if (l.images && l.isRecorded && l.images[l.image]) return l.images[l.image]; // webcam : séquence
-  if (l.cam) return l.cam.videoWidth > 0 && !l.isRecorded ? l.cam : null;       // webcam en direct
-  return l.elt && l.isLoaded ? l.elt : null;
+  return l.imageGardee; // dernière image décodée (vidéo ou webcam en direct) : celle qui est affichée
 }
 
 // Loupe de la zone autour du réticule (x, y), entièrement visible, jamais sous le doigt :
