@@ -643,7 +643,8 @@
     equilibrerVases() {
       const {nx, n, typ, m, h, T, pile, marqueEau: marque, vu, pas} = this;
       const visite = ++this.tamponEau;
-      const eau = i => typ[i] === EAU && m[i] >= 0.25 && h[i] >= L_F;
+      // (de l'eau à 0 °C qui a commencé à geler, h < L_F, est encore liquide tant que la case n'est pas de la glace : elle coule)
+      const eau = i => typ[i] === EAU && m[i] >= 0.25;
       let ciel = 0;
 
       // L'air d'une bouteille bouchée ou d'une bulle n'est pas à la pression de la pièce.

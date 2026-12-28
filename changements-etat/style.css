@@ -58,13 +58,18 @@ button.large { width: 100%; margin-top: 6px; }
   background: rgba(10, 14, 20, .8); color: var(--texte); font-size: 13px; line-height: 1.25;
   pointer-events: none;
 }
-#masses { left: 6px; top: 6px; max-width: calc(100% - 12px); }
+/* En haut de la scène : les masses et les messages, côte à côte s'il y a la place, sinon l'un sous l'autre ; jamais superposés */
+#haut-scene { position: absolute; left: 6px; right: 6px; top: 6px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; pointer-events: none; }
+#haut-scene .etiquette-scene { position: static; }
+#app[data-partie="fusion"] #haut-scene { flex-direction: column; flex-wrap: nowrap; }
+#masses { max-width: 100%; }
 #masses .ligne { display: block; font-weight: 400; color: var(--doux); }
 #masses .total { font-weight: 700; }
 #masses .petit { font-size: 12px; }
-#mention-vapeur { right: 6px; top: 6px; max-width: 46%; border: 1px solid #c79bff; }
+#mention-vapeur { max-width: 46%; margin-left: auto; border: 1px solid #c79bff; }
+#app[data-partie="fusion"] #mention-vapeur { max-width: 100%; margin-left: 0; }
 #en-pause { right: 8px; bottom: 8px; font-size: 15px; font-weight: 700; }
-#hors-eau { left: 50%; bottom: 8px; transform: translateX(-50%); font-weight: 700; max-width: calc(100% - 16px); text-align: center; }   /* dans un coin : ne cache pas la scène */
+#hors-eau { flex: 0 0 auto; margin: 0 0 4px; font-size: 13px; line-height: 1.25; font-weight: 700; }   /* au-dessus de la courbe : ne cache rien */
 
 /* Expérience de fusion : la courbe à côté du bécher */
 #experience { display: none; }
@@ -180,6 +185,8 @@ button.large { width: 100%; margin-top: 6px; }
   #entete { padding: 4px 6px; }
   button { font-size: 14px; }
   .etiquette-scene { font-size: 12px; }
+  #app[data-partie="fusion"] .etiquette-scene { font-size: 11px; padding: 2px 5px; }
+  #app[data-partie="fusion"] #masses .petit { font-size: 10px; }
 }
 @media (min-width: 1500px) and (min-height: 900px) {
   html, body { font-size: 16px; }

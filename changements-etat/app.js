@@ -1068,7 +1068,8 @@
     c2.textBaseline = 'middle';
     // Quadrillage et graduations
     // graduations assez espacées pour rester lisibles, même sur un petit écran
-    const pasX = [1, 2, 5, 10].find(p => (W - g - dr) * p / xMax >= 26) || 10;
+    const largeurX = Math.max(26, c2.measureText(nombre(xMax, 0)).width + 8);
+    const pasX = [1, 2, 5, 10, 20, 50, 100, 200].find(p => (W - g - dr) * p / xMax >= largeurX) || 500;
     const pasY = [10, 20, 50].find(p => (H - ht - bas) * p / (yMax - yMin) >= 18) || 50;
     c2.strokeStyle = 'rgba(255,255,255,.14)'; c2.lineWidth = 1; c2.fillStyle = '#c9d3dd';
     c2.textAlign = 'center';
@@ -1089,7 +1090,12 @@
     c2.fillText('Température (°C)', g + 4, ht - 2 < 6 ? 7 : ht - 2);
     if (!mesures.length) {
       c2.fillStyle = '#c9d3dd'; c2.textAlign = 'center';
-      c2.fillText('Appuie sur « Démarrer » : les mesures s’ajoutent ici.', (X(0) + X(xMax)) / 2, (Y(yMax) + Y(yMin)) / 2);
+      const lignes = [''];   // autant de lignes qu'il en faut pour la largeur
+      for (const mot of ['Appuie', 'sur', '« Démarrer » :', 'les', 'mesures', 's’ajoutent', 'ici.']) {
+        const suite = (lignes[lignes.length - 1] + ' ' + mot).trim();
+        if (c2.measureText(suite).width <= W - g - dr - 8 || !lignes[lignes.length - 1]) lignes[lignes.length - 1] = suite; else lignes.push(mot);
+      }
+      lignes.forEach((l, k) => c2.fillText(l, (X(0) + X(xMax)) / 2, (Y(yMax) + Y(yMin)) / 2 + 16 * (k - (lignes.length - 1) / 2)));
       return;
     }
     c2.strokeStyle = '#ffd166'; c2.lineWidth = 2;
@@ -1295,7 +1301,8 @@
     pause.textContent = etat.enMarche ? 'Pause' : 'Lecture';
     pause.setAttribute('aria-pressed', String(!etat.enMarche));
     $('en-pause').hidden = p === 'fusion' ? f.statut !== 'pause' : etat.enMarche;
-    $('hors-eau').hidden = !(p === 'fusion' && f.statut === 'hors');
+    const horsEau = p === 'fusion' && f.statut === 'hors';
+    if ($('hors-eau').hidden === horsEau) { $('hors-eau').hidden = !horsEau; ajusterToile(); }   // (le message prend un peu de la hauteur de la courbe)
     $('b-depart').textContent = p === 'bac-a-sable' ? 'Scène de départ' : 'Remettre à zéro';
     const dem = $('b-demarrer');
     dem.textContent = f.statut === 'en-cours' ? 'Pause' : f.statut === 'pause' ? 'Reprendre' : f.statut === 'hors' ? 'Relevés terminés' : 'Démarrer';
@@ -1330,7 +1337,10 @@
   function ouvrirProtocole(ouvrir) {
     $('protocole').hidden = !ouvrir;
     $('b-protocole').setAttribute('aria-expanded', String(ouvrir));
-    if (ouvrir) $('b-fermer-protocole').focus(); else $('b-protocole').focus();
+    if (ouvrir) {   // le clavier va sur « Fermer », tout en bas ; la lecture commence en haut
+      $('b-fermer-protocole').focus({preventScroll: true});
+      $('protocole').querySelector('.boite').scrollTop = 0;
+    } else $('b-protocole').focus();
   }
 
   // ---- Saisie : dessiner au doigt, poser et déplacer les thermomètres ---------------------

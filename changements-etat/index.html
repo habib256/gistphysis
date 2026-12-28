@@ -23,13 +23,15 @@
         <div id="vue">
           <section id="zone-scene" aria-label="Scène">
             <canvas id="scene" role="img" aria-label="Scène de la simulation"></canvas>
-            <div id="masses" class="etiquette-scene"></div>
-            <p id="mention-vapeur" class="etiquette-scene" hidden>Vapeur teintée : en réalité, la vapeur d’eau est invisible.</p>
+            <div id="haut-scene">
+              <div id="masses" class="etiquette-scene"></div>
+              <p id="mention-vapeur" class="etiquette-scene" hidden>Vapeur teintée : en réalité, la vapeur d’eau est invisible.</p>
+            </div>
             <p id="en-pause" class="etiquette-scene" hidden>En pause</p>
-            <p id="hors-eau" class="etiquette-scene" hidden>Le thermomètre n’est plus dans l’eau : relevés arrêtés</p>
           </section>
           <section id="experience" aria-label="Courbe température–temps">
             <p id="chrono">Temps : 0 min 0 s</p>
+            <p id="hors-eau" hidden>Le thermomètre n’est plus dans l’eau : relevés arrêtés</p>
             <canvas id="courbe" role="img" aria-label="Courbe de la température en fonction du temps"></canvas>
           </section>
         </div>
@@ -126,7 +128,7 @@
             <ol>
               <li>Le thermomètre 1 est au fond du bécher posé sur la plaque chauffante. Tant que le thermomètre est dans l’eau, relève sa température toutes les minutes du chronomètre (« Temps », en haut à gauche) ; arrête quand l’app affiche « hors de l’eau » ; choisis la vitesse ×¼ ou mets en pause pour avoir le temps de noter. Que vois-tu apparaître dans l’eau ? Quelle est la température la plus haute que tu lis ?</li>
               <li>Le thermomètre 2 est au fond du récipient qui contient le bloc de glace. Relève sa température pendant que la glace fond, puis quand il n’y a plus de glace.</li>
-              <li>Observe la flaque posée sur le sol : que devient-elle ? Quelle est sa température ?</li>
+              <li>Pose un thermomètre tout en bas de la flaque qui est sur le sol. Quelle est sa température ? Y vois-tu des bulles ? Laisse la flaque s’étaler, puis repère jusqu’où elle va à 1 minute, à 15 minutes et à 30 minutes (« Temps », en haut à gauche). Que remarques-tu ? La pièce est fermée et l’eau du bécher chauffe à côté : regarde ce qui tombe dans la pièce. D’où peut venir cette eau ?</li>
               <li>Regarde au-dessus de l’eau qui bout. Active « Montrer la vapeur » : où se trouve la vapeur d’eau ? Compare avec ce que tu voyais avant.</li>
               <li>Observe la plaque froide contre le mur de droite. Qu’est-ce qui se dépose dessus ? D’où vient cette eau ?</li>
               <li>Pendant toutes ces transformations, relève plusieurs fois la masse totale d’eau. La barre « Répartition », sous la scène, montre la masse de chaque état : note-la à trois moments différents.</li>

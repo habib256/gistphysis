@@ -25,7 +25,8 @@
 //      négatif, aucune case d'eau trop pleine, aucun air plus chaud que la source la plus chaude,
 //      masse conservée.
 //  10. Bilan d'énergie de l'expérience de fusion, pertes coupées.
-//  11. Vases communicants : niveaux, canal d'une case, vases séparés ou fermés, cascade.
+//  11. Vases communicants : niveaux, canal d'une case, vases séparés ou fermés, cascade ; pièce à 0 °C et à
+//      −10 °C (l'eau qui commence à geler est encore liquide : elle coule).
 //  12. Brume, pluie et givre : conduction et convection de l'air sans perte d'énergie.
 
 import {createRequire} from 'node:module';
@@ -389,6 +390,23 @@ if (partie(11, 'Vases communicants dans le bac à sable')) {
     const avant = colonne(monde, 22);
     for (let k = 0; k < 70; k++) monde.equilibrerVases();
     verifier('une cascade ne transmet pas la pression entre deux surfaces', colonne(monde, 22) === avant);
+  }
+  // Air de la pièce à 0 °C ou moins : l'eau à 0 °C qui a commencé à geler est encore liquide, elle doit couler
+  for (const tAir of [0, -10]) {
+    const {monde} = SC.bacASable(133, 113, tAir, {vases: true}), {nx, ny, typ, m} = monde;
+    const niveau = (a, b) => {   // hauteur moyenne de l'eau (ou de la glace de surface) dans une branche
+      let s = 0;
+      for (let x = a; x <= b; x++) { let y = 0; while (y < ny && typ[y * nx + x] !== EAU && typ[y * nx + x] !== GLACE) y++; s += ny - y - 1 + Math.min(1, m[y * nx + x]); }
+      return r(s / (b - a + 1), 2);
+    };
+    const niveaux = () => [niveau(26, 40), niveau(80, 105)];
+    const M0 = monde.masses().total, avant = niveaux();
+    for (let k = 0; k < 1200; k++) monde.avancer();
+    let gele = 0;
+    for (let i = 0; i < monde.n; i++) if (typ[i] === EAU && monde.h[i] < CE.L_F) gele++;
+    const apres = niveaux(), dM = monde.masses().total - M0, dE = monde.bilanEnergie().ecart;
+    verifier(`air de la pièce à ${tAir} °C : l’eau encore liquide coule, les niveaux s’égalisent à une case près (écart ${r(avant[0] - avant[1], 1)} → ${r(apres[0] - apres[1], 1)} cases ; ${gele} cases d’eau ont commencé à geler) ; masse et énergie conservées (écarts ${dM.toExponential(1)} g, ${dE.toExponential(1)} J)`,
+      avant[0] - avant[1] > 25 && Math.abs(apres[0] - apres[1]) <= 1.05 && gele > 50 && Math.abs(dM) < 1e-8 && Math.abs(dE) < 1e-4, {avant, apres});
   }
 }
 
