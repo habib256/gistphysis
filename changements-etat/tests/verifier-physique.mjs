@@ -3,7 +3,7 @@
 //   node tests/verifier-physique.mjs [--seulement 1,4,…]
 //
 // Le moteur (simulation.js, scenes.js) est déterministe : hasard à graine fixe. Chaque contrôle
-// dit ce qu'il vérifie. Durée : environ 25 minutes.
+// dit ce qu'il vérifie. Durée : environ une heure.
 //   1. Conservation de la masse : bac à sable (toutes les transformations), cycle de l'eau,
 //      expérience de fusion ; outils (une paroi ou une plaque posée ne change pas la masse, l'eau
 //      posée l'augmente exactement de ce qui est posé) ; sublimation dans l'air sec et froid.
@@ -24,13 +24,19 @@
 //      baisse ; cavité qui ne gèle pas ; neige ou glace chauffées par-dessous (bain proche de 0 °C) ;
 //      panache de brume au-dessus de l'eau qui bout, air chaud et non saturé juste au-dessus de l'eau ;
 //      eau chauffée d'un seul côté qui se mélange ; calcul alterné ou non (mêmes nuages, pluie, vapeur).
+//   9. Pièce fermée et énergie : rien ne sort de la pièce sur 20 000 pas ; bilan d'énergie des trois
+//      scènes, outils compris ; vapeur enfermée puis refroidie, dont l'eau se retrouve en bas ; pièce
+//      éteinte qui revient à l'équilibre ; pluie du cycle sous le nuage ; bloc de glace qui flotte.
+//  10. Traits de tous les outils au hasard, 24 graines sur 6 grilles : à chaque pas, valeurs finies,
+//      rien de négatif, masse et énergie conservées ; eau à 0 °C contre de la glace (division par zéro
+//      corrigée le 27/12/2026).
 // Le script n'est pas nécessaire au fonctionnement de l'app.
 
 import {createRequire} from 'node:module';
 const require = createRequire(import.meta.url);
 const CE = require('../simulation.js');
 const SC = require('../scenes.js');
-const {AIR, EAU, GLACE, VERRE, SOL, CHAUD, FROID, GRAIN, GIVRE, satLiquide} = CE;
+const {AIR, EAU, GLACE, VERRE, SOL, CHAUD, FROID, GRAIN, GIVRE} = CE;
 
 const iSeul = process.argv.indexOf('--seulement');
 const PARTIES = iSeul > 0 ? process.argv[iSeul + 1].split(',').map(Number) : null;
@@ -106,7 +112,6 @@ if (partie(1, 'Conservation de la masse')) {
     const {nx, ny} = monde;
     monde.rectangle(20, ny - 8, 40, ny - 1, GLACE, -15);
     for (let i = 0; i < monde.n; i++) if (monde.typ[i] === AIR) monde.v[i] = 0;
-    monde.r.sortieHaut = 0;
     const m0 = monde.masses();
     avancer(monde, 6000);
     const m1 = monde.masses();
@@ -231,13 +236,17 @@ if (partie(5, 'Ébullition à 100 °C, évaporation sous 100 °C')) {
     const {ny} = monde;
     monde.rectangle(30, ny - 2, 90, ny - 1, EAU, 20);
     for (let i = 0; i < monde.n; i++) if (monde.typ[i] === AIR) monde.v[i] = 0;
-    monde.r.sortieHaut = 0.5 * satLiquide(20);
     const avant = monde.masses();
     let tMax = -Infinity;
-    for (let k = 0; k < 4000; k++) { monde.avancer(); if (k % 100 === 0) for (let i = 0; i < monde.n; i++) if (monde.typ[i] === EAU && monde.T[i] > tMax) tMax = monde.T[i]; }
+    // (pièce fermée depuis le 27/12/2026 : l'air ne se renouvelle plus, la flaque ne peut donc perdre que
+    // ce que l'air peut contenir, et de plus en plus lentement : même critère qu'avant (un dixième de l'eau
+    // évaporé), mais sur 40 000 pas au lieu de 4 000, et l'air ne doit pas être sursaturé)
+    for (let k = 0; k < 40000; k++) { monde.avancer(); if (k % 100 === 0) for (let i = 0; i < monde.n; i++) if (monde.typ[i] === EAU && monde.T[i] > tMax) tMax = monde.T[i]; }
     const apres = monde.masses();
-    verifier(`flaque à 20 °C dans l’air sec : elle perd de l’eau (${arrondi(avant.liquide, 1)} → ${arrondi(apres.liquide, 1)} g), sans aucune bulle, loin de 100 °C (au plus ${arrondi(tMax, 1)} °C)`,
-      apres.liquide < avant.liquide * 0.9 && monde.compteurs.bulles === 0 && tMax < 25);
+    let peut = 0; for (let i = 0; i < monde.n; i++) if (monde.typ[i] === AIR) peut += monde.satL(20);
+    const humidite = apres.vapeur / peut;
+    verifier(`flaque à 20 °C dans l’air sec d’une pièce fermée : l’humidité de l’air passe de 0 à ${Math.round(100 * humidite)} % ; elle perd de l’eau (${arrondi(avant.liquide, 1)} → ${arrondi(apres.liquide, 1)} g), sans aucune bulle, loin de 100 °C (au plus ${arrondi(tMax, 1)} °C)`,
+      apres.liquide < avant.liquide * 0.9 && humidite <= 1.01 && Math.abs(avant.liquide - apres.liquide - apres.vapeur - apres.gouttelettes) < 1e-6 && monde.compteurs.bulles === 0 && tMax < 25);
   }
 }
 
@@ -557,7 +566,7 @@ if (partie(8, 'Longue durée du cycle, nappe, cavité au froid, glace chauffée 
         const i = (yy - 1) * nx + x;
         if (yy < 1 || monde.typ[i] !== AIR) continue;
         nCouche++; nc++; Tc += monde.T[i]; tCouche += monde.T[i];
-        if (monde.v[i] > 1.05 * satLiquide(monde.T[i])) sursat++;
+        if (monde.v[i] > 1.05 * monde.satL(monde.T[i])) sursat++;
       }
       clairMin = Math.min(clairMin, clair); fracMax = Math.max(fracMax, tot ? br / tot : 0); panacheMax = Math.max(panacheMax, pan);
       if (pan > 20 && nc) { comparables++; if (Tc / nc > Tb / pan + 10) plusChaud++; }
@@ -568,6 +577,179 @@ if (partie(8, 'Longue durée du cycle, nappe, cavité au froid, glace chauffée 
     verifier(`bac à sable : l’air au ras de l’eau qui bout est chaud (${arrondi(tCouche / Math.max(1, nCouche), 1)} °C en moyenne), non sursaturé (${sursat} cases sur ${nCouche} au-delà de 105 %) et plus chaud que la brume du panache (${plusChaud} mesures sur ${comparables})`,
       nCouche > 0 && tCouche / nCouche >= 50 && sursat <= 0.02 * nCouche && comparables >= 3 && plusChaud === comparables);
   }
+}
+
+// ---------------------------------------------------------------- 9. Pièce fermée, bilan d'énergie
+// (écart rapporté à l'énergie échangée avec tout ce qui n'est pas dans la scène)
+const ecartRelatif = b => Math.abs(b.ecart) / (Math.abs(b.plaquesChaudes) + Math.abs(b.plaquesFroides) + b.soleil + Math.abs(b.exterieur) + Math.abs(b.outils));
+if (partie(9, 'Pièce fermée, bilan d’énergie, eau qui se retrouve en bas')) {
+  {
+    const {monde} = SC.bacASable(150, 100, 20);
+    const m0 = monde.masses().total;
+    let ecartMax = 0, dehors = 0;
+    for (let k = 1; k <= 20000; k++) { monde.avancer(); if (k % 500 === 0) { ecartMax = Math.max(ecartMax, Math.abs(monde.masses().total - m0)); dehors = Math.max(dehors, Math.abs(monde.horsChamp)); } }
+    const q = monde.masses(), e = ecartRelatif(monde.bilanEnergie());
+    verifier(`pièce fermée, 20 000 pas : toute l’eau reste dans la scène (écart ${ecartMax.toExponential(1)} g, hors champ ${dehors} g) ; il est tombé ${arrondi(monde.compteurs.pluieAuSol, 0)} g de pluie ; ${arrondi(q.liquide, 0)} g d’eau liquide sur ${arrondi(m0, 0)}`,
+      ecartMax < 1e-9 * m0 && dehors === 0 && monde.compteurs.pluieAuSol > 100 && q.liquide > 0.7 * m0);
+    verifier(`pièce fermée, 20 000 pas : bilan d’énergie exact (écart relatif ${e.toExponential(1)})`, e < 1e-6);
+  }
+  {
+    const scenes = {'bac à sable, avec les outils': [SC.bacASable(150, 100, 20).monde, 6000], 'cycle de l’eau': [SC.cycle(20).monde, 12000],
+      'cycle sans calcul alterné': [SC.cycle(20).monde, 3000], 'expérience de fusion': [SC.fusion(150, 6, true).monde, 18000]};
+    scenes['cycle de l’eau'][0].r.soleil = 3; scenes['cycle sans calcul alterné'][0].r.soleil = 3; scenes['cycle sans calcul alterné'][0].r.alterner = false;
+    for (const [nom, [monde, n]] of Object.entries(scenes)) {
+      const outils = ['eau', 'glace', 'froid', 'neige', 'verre', 'chaud', 'gomme'];
+      let pire = 0;
+      for (let k = 1; k <= n; k++) {
+        monde.avancer();
+        if (nom.startsWith('bac') && k % 200 === 0) { const o = outils[(k / 200) % 7], y = 20 + (k / 200) * 7 % 60; for (let x = 60; x < 80; x++) monde.appliquerOutil(o, y * monde.nx + x); }
+        if (k % 500 === 0) pire = Math.max(pire, ecartRelatif(monde.bilanEnergie()));
+      }
+      verifier(`bilan d’énergie, ${nom}, ${n} pas : écart relatif au plus ${pire.toExponential(1)}`, pire < 1e-6 && sansNaN(monde));
+    }
+  }
+  {
+    // boîte de verre fermée : de l'eau y bout, puis la plaque est remplacée par une plaque froide au-dessus
+    const {monde} = SC.bacASable(80, 60, 20, {vide: true});
+    const nx = monde.nx, x0 = 20, x1 = 50, y0 = 20, fond = 50;
+    monde.rectangle(x0, y0, x1, y0, VERRE, 20); monde.rectangle(x0, fond, x1, fond, VERRE, 20);
+    monde.rectangle(x0, y0, x0, fond, VERRE, 20); monde.rectangle(x1, y0, x1, fond, VERRE, 20);
+    monde.rectangle(x0 + 1, fond - 2, x1 - 1, fond - 1, EAU, 20);
+    monde.rectangle(x0, fond + 1, x1, fond + 2, CHAUD, 170);
+    const dedans = () => { let v = 0, bas = 0, tout = 0; for (let y = y0 + 1; y < fond; y++) for (let x = x0 + 1; x < x1; x++) { const i = y * nx + x, l = monde.typ[i] === EAU ? monde.m[i] : monde.d[i] + monde.p[i]; v += monde.v[i]; tout += l + monde.v[i] + monde.c[i]; if (y >= fond - 4) bas += l; } return {v, bas, tout}; };
+    const d0 = dedans();
+    avancer(monde, 2500);
+    const chaud = dedans();
+    for (let y = fond + 1; y <= fond + 2; y++) for (let x = x0; x <= x1; x++) monde.appliquerOutil('gomme', y * nx + x);
+    avancer(monde, 15000);
+    const froid = dedans();
+    verifier(`vapeur enfermée : ${arrondi(chaud.v, 1)} g de vapeur sur ${arrondi(d0.tout, 1)} g quand l’eau bout ; plaque retirée, il en reste ${arrondi(froid.v, 2)} g et ${arrondi(froid.bas, 1)} g d’eau liquide au fond ; rien n’est sorti de la boîte`,
+      chaud.v > 10 && froid.v < 2 && froid.bas > 0.9 * d0.tout && Math.abs(froid.tout - d0.tout) < 1e-9 * d0.tout && monde.horsChamp === 0);
+  }
+  {
+    // la pièce de départ chauffe 4 000 pas, puis toutes les plaques sont éteintes (remplacées par du verre)
+    const {monde} = SC.bacASable(150, 100, 20);
+    avancer(monde, 4000);
+    for (let i = 0; i < monde.n; i++) if (monde.typ[i] === CHAUD || monde.typ[i] === FROID) { if (monde.typ[i] === FROID) monde.appliquerOutil('gomme', i); else monde.poser(i, VERRE, 20); }
+    const avant = monde.masses();
+    avancer(monde, 14000);
+    const q = monde.masses();
+    let bas = 0, T = 0, n = 0;
+    for (let i = 0; i < monde.n; i++) { if (monde.typ[i] === EAU && i >= monde.n * 0.6) bas += monde.m[i]; if (monde.typ[i] === AIR) { T += monde.T[i]; n++; } }
+    verifier(`pièce éteinte : la vapeur passe de ${arrondi(avant.vapeur, 0)} à ${arrondi(q.vapeur, 0)} g, la brume disparaît (${arrondi(q.gouttelettes, 2)} g), l’air revient à ${arrondi(T / n, 1)} °C et ${Math.round(100 * bas / q.total)} % de l’eau est liquide, en bas`,
+      bas > 0.9 * q.total && q.gouttelettes < 1 && Math.abs(T / n - 20) < 2 && q.dehors === 0);
+  }
+  {
+    // la pluie du cycle arrive sous le nuage : colonnes comparées, sur toute la durée
+    const {monde, infos} = SC.cycle(20);
+    monde.r.soleil = 3;
+    const {nx, d, p, typ, r} = monde, vuNuage = new Int32Array(nx).fill(-9999);
+    let sous = 0, total = 0;
+    for (let k = 1; k <= 16000; k++) {
+      const avant = [];
+      for (let x = 0; x < nx; x++) {
+        const y = infos.surface[x] - 1;
+        for (let yy = 0; yy <= y; yy++) if (d[yy * nx + x] > r.seuilPluie) { vuNuage[x] = k; break; }
+        // pluie dans la case du dessus de la dernière case d'air : elle arrive au sol à ce pas
+        const i = (y - 1) * nx + x; avant.push(typ[i] === AIR && typ[i + nx] === AIR ? p[i] : 0);
+      }
+      monde.avancer();
+      for (let x = 0; x < nx; x++) if (avant[x] > 1e-7) {
+        total += avant[x];
+        if ([x - 1, x, x + 1].some(z => z >= 0 && z < nx && k - vuNuage[z] <= 80)) sous += avant[x];
+      }
+    }
+    const c = monde.compteurs;
+    verifier(`cycle, 16 000 pas : ${arrondi(100 * sous / total, 1)} % de la pluie arrive sous un nuage (même colonne à une près) ; pluie ${arrondi(c.pluie, 1)} g, arrivée au sol ou en mer ${arrondi(c.pluieAuSol, 1)} g`,
+      total > 1 && sous > 0.95 * total && c.pluie > 25);
+    // la masse du nuage baisse de ce qui tombe
+    const M = SC.cycle(20).monde;
+    for (let y = 20; y < 25; y++) for (let x = 20; x < 40; x++) M.d[y * nx + x] = 0.006;
+    const s = t => t.reduce((a, b) => a + b, 0), d0 = s(M.d), p0 = s(M.p), c0 = M.compteurs.pluie, e0 = M.compteurs.evaporation;
+    for (let k = 0; k < 10; k++) M.pluie();
+    const pluie = M.compteurs.pluie - c0, evap = M.compteurs.evaporation - e0;
+    verifier(`la masse du nuage baisse exactement de la pluie qu’il produit (${arrondi(d0 - s(M.d), 4)} g)`, pluie > 0 && Math.abs(d0 - s(M.d) - pluie) < 1e-12 && Math.abs(s(M.p) - p0 - pluie + evap) < 1e-9);
+  }
+  {
+    // un bloc de glace dans un bassin s'enfonce aux neuf dixièmes environ, et y reste
+    const {monde} = SC.bacASable(80, 60, 1, {vide: true});
+    const nx = monde.nx;
+    monde.rectangle(10, 20, 10, 55, VERRE, 1); monde.rectangle(60, 20, 60, 55, VERRE, 1); monde.rectangle(10, 55, 60, 55, VERRE, 1);
+    monde.rectangle(11, 35, 59, 54, EAU, 1);
+    monde.rectangle(30, 22, 41, 31, GLACE, 0);
+    const parts = [];
+    for (let k = 1; k <= 900; k++) {
+      monde.avancer();
+      if (k < 200 || k % 20) continue;
+      let y = 0; while (monde.typ[y * nx + 20] !== EAU) y++;
+      let g = 0, s = 0; for (let i = 0; i < monde.n; i++) if (monde.typ[i] === GLACE) { g++; if (((i / nx) | 0) >= y) s++; }
+      parts.push(s / g);
+    }
+    verifier(`un bloc de glace flotte, immergé de ${Math.round(100 * Math.min(...parts))} à ${Math.round(100 * Math.max(...parts))} %`, Math.min(...parts) >= 0.78 && Math.max(...parts) < 1);
+  }
+}
+
+// ---------------------------------------------------------------- 10. Outils au hasard, graines multiples
+if (partie(10, 'Traits d’outils au hasard : valeurs finies, masse et énergie à chaque pas')) {
+  {
+    // De l'eau à 0 °C exactement, contre de la glace : elle n'a pas de chaleur à céder. L'arrondi de la
+    // moyenne donnait 0/0 dans le mélange de l'eau (masse « NaN » affichée après des traits d'outils).
+    let graine = 5, mauvais = 0;
+    const alea = () => (graine = (graine * 16807) % 2147483647) / 2147483647;
+    for (let e = 0; e < 5000; e++) {
+      const {monde} = SC.bacASable(8, 3, 0, {vide: true});
+      for (let x = 0; x < 7; x++) monde.poser(8 + x, EAU, 0, {m: 0.05 + 1.2 * alea()});
+      monde.poser(15, GLACE, 0);
+      monde.melangerLiquides();
+      if (!sansNaN(monde)) mauvais++;
+    }
+    verifier(`eau à 0 °C contre de la glace, 5 000 mélanges : aucune valeur non finie (${mauvais})`, mauvais === 0);
+  }
+  const outils = ['glace', 'neige', 'eau', 'verre', 'chaud', 'froid', 'gomme'];
+  const grilles = [[142, 106], [70, 50], [141, 106], [60, 90], [95, 158], [90, 60]];
+  const defauts = [];
+  let traits = 0, ecartM = 0, ecartE = 0;
+  // deux cas précis où cette division donnait une température NaN (pas 926 et 787), puis 24 graines
+  const cas = [[140, 107], [138, 109]].map(([nx, ny]) => ({nx, ny, tAir: 20, graine: 12345, avant: 2, cadence: 20, duree: 1000}));
+  for (let g = 0; g < 24; g++) cas.push({nx: grilles[g % 6][0], ny: grilles[g % 6][1], tAir: [20, 5, 35, -10][g % 4], graine: 12345 + 7919 * g, avant: 0, cadence: 10, duree: 1500});
+  for (const {nx, ny, tAir, graine: graine0, avant, cadence, duree} of cas) {
+    let graine = graine0;
+    const alea = () => { graine = (graine * 1103515245 + 12345) & 0x7fffffff; return graine / 0x7fffffff; };
+    const {monde} = SC.bacASable(nx, ny, tAir);
+    avancer(monde, avant);
+    const {typ, m, h, T, v, d, c, p, n} = monde;
+    let attendu = monde.masses().total, defaut = null, dernier = 'aucun';
+    for (let k = 1; k <= duree && !defaut; k++) {
+      monde.avancer();
+      if (k % cadence === 0) {
+        const outil = outils[Math.floor(alea() * 7)], R = [1, 2.5, 4.5][Math.floor(alea() * 3)];
+        const gx = alea() * nx, gy = alea() * ny, dx = (alea() - 0.5) * 30, dy = (alea() - 0.5) * 30, pas = Math.max(1, Math.ceil(Math.hypot(dx, dy) / Math.max(0.5, 0.6 * R)));
+        for (let s = 1; s <= pas; s++) {
+          const cx = gx + dx * s / pas, cy = gy + dy * s / pas;
+          for (let y = Math.max(0, Math.floor(cy - R)); y <= Math.min(ny - 1, Math.ceil(cy + R)); y++) for (let x = Math.max(0, Math.floor(cx - R)); x <= Math.min(nx - 1, Math.ceil(cx + R)); x++) {
+            if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 > R * R + 0.3) continue;
+            const i = y * nx + x, t = typ[i];
+            if (t === AIR && (outil === 'glace' || outil === 'neige' || outil === 'eau')) attendu += 1;
+            else if (outil === 'gomme') attendu -= t === EAU || t === GLACE ? m[i] : t === AIR ? d[i] + c[i] + p[i] : 0;
+            monde.appliquerOutil(outil, i);
+          }
+        }
+        traits++; dernier = outil;
+      }
+      for (let i = 0; i < n && !defaut; i++) {
+        if (!Number.isFinite(m[i] + h[i] + T[i] + v[i] + d[i] + c[i] + p[i])) defaut = 'valeur non finie';
+        else if (m[i] < 0 || v[i] < 0 || d[i] < 0 || c[i] < 0 || p[i] < 0) defaut = 'quantité négative';
+        else if (T[i] > 171 || T[i] < -81) defaut = 'température ' + T[i];
+        if (defaut) defaut += ` (case ${i % nx},${(i / nx) | 0}, type ${typ[i]}, m ${m[i]}, v ${v[i]}, d ${d[i]}, p ${p[i]}, T ${T[i]})`;
+      }
+      const eM = Math.abs(monde.masses().total - attendu), eE = ecartRelatif(monde.bilanEnergie());
+      ecartM = Math.max(ecartM, eM); ecartE = Math.max(ecartE, eE);
+      if (!defaut && !(eM < 1e-7)) defaut = 'masse : écart ' + eM;
+      if (!defaut && !(eE < 1e-6)) defaut = 'énergie : écart relatif ' + eE;
+      if (defaut) defauts.push(`graine ${graine0}, grille ${nx}×${ny}, pas ${k}, dernier outil ${dernier} : ${defaut}`);
+    }
+  }
+  verifier(`24 graines sur 6 grilles et 2 cas signalés, ${traits} traits d’outils, contrôle à chaque pas (écarts maximaux : masse ${ecartM.toExponential(1)} g, énergie ${ecartE.toExponential(1)} en relatif)`, defauts.length === 0, defauts);
 }
 
 console.log(echecs.length ? '\n' + echecs.length + ' échec(s) : ' + echecs.join(' | ') : '\nTout est vérifié.');

@@ -19,6 +19,7 @@
       </header>
 
       <main id="principal">
+        <div id="colonne">
         <div id="vue">
           <section id="zone-scene" aria-label="Scène">
             <canvas id="scene" role="img" aria-label="Scène de la simulation"></canvas>
@@ -31,6 +32,12 @@
             <p id="chrono">Temps : 0 min 0 s</p>
             <canvas id="courbe" role="img" aria-label="Courbe de la température en fonction du temps"></canvas>
           </section>
+        </div>
+        <!-- Toute l'eau de la scène, partagée entre ses états -->
+        <section id="repartition-matiere" aria-label="Répartition de la masse d’eau">
+          <div id="barre" role="img" aria-label="Répartition de l’eau"></div>
+          <ul id="legende"></ul>
+        </section>
         </div>
 
         <aside id="panneau" aria-label="Commandes">
@@ -102,7 +109,12 @@
               <button type="button" id="b-depart">Remettre à zéro</button>
             </div>
             <div id="lectures" aria-label="Thermomètres"></div>
-            <div id="repartition" aria-label="Répartition de la masse d’eau"></div>
+            <div id="repartition" aria-label="Eau sous la surface"></div>
+            <details id="energie" hidden>
+              <summary>Bilan d’énergie</summary>
+              <table><tbody id="energie-lignes"></tbody></table>
+              <p class="petit">« + » : énergie reçue par la scène ; « − » : énergie cédée. 1 kJ (kilojoule) = 1 000 J.</p>
+            </details>
           </div>
         </aside>
       </main>
@@ -112,12 +124,12 @@
           <h2 id="protocole-titre">Protocole</h2>
           <div class="pour" data-pour="bac-a-sable">
             <ol>
-              <li>Le thermomètre 1 est au fond du bécher posé sur la plaque chauffante. Relève sa température toutes les minutes du chronomètre (« Temps », en haut à gauche) ; choisis la vitesse ×¼ ou mets en pause pour avoir le temps de noter. Que vois-tu apparaître dans l’eau ? Quelle est la température la plus haute que tu lis ?</li>
+              <li>Le thermomètre 1 est au fond du bécher posé sur la plaque chauffante. Tant que le thermomètre est dans l’eau, relève sa température toutes les minutes du chronomètre (« Temps », en haut à gauche) ; arrête quand l’app affiche « hors de l’eau » ; choisis la vitesse ×¼ ou mets en pause pour avoir le temps de noter. Que vois-tu apparaître dans l’eau ? Quelle est la température la plus haute que tu lis ?</li>
               <li>Le thermomètre 2 est au fond du récipient qui contient le bloc de glace. Relève sa température pendant que la glace fond, puis quand il n’y a plus de glace.</li>
               <li>Observe la flaque posée sur le sol : que devient-elle ? Quelle est sa température ?</li>
               <li>Regarde au-dessus de l’eau qui bout. Active « Montrer la vapeur » : où se trouve la vapeur d’eau ? Compare avec ce que tu voyais avant.</li>
-              <li>Observe la plaque froide contre le mur de droite. Que se dépose dessus ? D’où vient cette eau ?</li>
-              <li>Pendant toutes ces transformations, relève plusieurs fois la masse totale d’eau. Active « Répartition » pour voir la masse de chaque état.</li>
+              <li>Observe la plaque froide contre le mur de droite. Qu’est-ce qui se dépose dessus ? D’où vient cette eau ?</li>
+              <li>Pendant toutes ces transformations, relève plusieurs fois la masse totale d’eau. La barre « Répartition », sous la scène, montre la masse de chaque état : note-la à trois moments différents.</li>
               <li>Ouvre « Vases communicants ». Compare la hauteur de l’eau dans les deux branches du récipient, puis appuie sur « Lecture ». Que remarques-tu après l’écoulement ?</li>
               <li>À toi : fais geler de l’eau, fonds de la neige, fais bouillir de l’eau dans un récipient que tu construis. Nomme chaque changement d’état que tu observes.</li>
             </ol>
@@ -152,12 +164,13 @@
             <li>Les durées sont accélérées.</li>
             <li>Pas à l’échelle : en réalité, la vapeur d’eau occupe environ 1 600 fois plus de place que l’eau liquide ; ici, beaucoup moins. Dans la coupe du cycle, les hauteurs sont exagérées.</li>
             <li>La vapeur d’eau est invisible ; ce que l’on voit (nuage, brume, buée) est fait de minuscules gouttelettes d’eau liquide.</li>
-            <li>Un bloc de glace qui flotte reste posé sur l’eau ; en réalité, il s’enfonce presque entièrement. Un bloc posé sur une pente ne glisse pas.</li>
-            <li>Bac à sable : la pièce est petite ; la vapeur en trop s’en va dans le reste de la pièce (sa masse est comptée).</li>
+            <li>Un bloc de glace posé sur une pente ne glisse pas.</li>
+            <li>Dans la simulation, l’eau garde le même volume quand elle gèle ; en réalité, la glace prend plus de place que l’eau dont elle vient.</li>
+            <li>Bac à sable : la pièce est petite et fermée ; l’eau ne peut ni y entrer ni en sortir, sauf avec les outils. La chaleur, elle, traverse les murs.</li>
             <li>Dans l’eau qui bout, le thermomètre peut lire un peu moins de 100 °C (99,5 °C par exemple) : l’eau qui s’évapore à la surface refroidit un peu le reste de l’eau ; dans la simulation, seule l’eau qui forme les bulles est exactement à 100 °C.</li>
             <li>Dans le bac à sable, la différence de hauteur de l’eau entraîne un écoulement entre vases ouverts reliés sous leur surface. Le modèle ramène leurs niveaux à une case près.</li>
             <li>Courbe de fusion : quand l’eau bout, on ne voit presque pas de brume au-dessus du bécher (la vapeur s’y mélange trop vite à l’air de la salle) ; dans la réalité, on voit un peu de brume juste au-dessus du bécher.</li>
-            <li>Glace chauffée par le côté ou sous un seul bord : l’eau qui touche la glace peut rester nettement au-dessus de 0 °C (la chaleur passe à la glace surtout quand l’eau chaude monte vers elle) ; chauffe par-dessous, sur toute la largeur, pour observer le palier.</li>
+            <li>Glace chauffée par le côté ou sous un seul bord : l’eau qui touche la glace peut rester à quelques degrés au-dessus de 0 °C (la chaleur passe à la glace surtout quand l’eau chaude monte vers elle) ; chauffe par-dessous, sur toute la largeur, pour observer le palier.</li>
             <li>Une petite plaque sous un grand récipient, ou une plaque faible (courbe de fusion, plaque 1 ou 2) : l’eau peut s’arrêter de chauffer sous 100 °C sans bouillir, quand elle perd autant de chaleur que la plaque lui en donne. Ce n’est pas un palier de changement d’état.</li>
             <li>Cycle de l’eau : le lit des rivières descend en marches avec de petits bassins ; l’écoulement de l’eau dans le sol (la nappe) est simplifié, et une partie de l’eau de la nappe passe lentement dans la roche, en profondeur, sous la couche de sol, puis rejoint l’océan ; l’air qui redescend ne se réchauffe pas ; les deux côtes donnent sur le même océan (l’eau en trop d’un côté passe de l’autre).</li>
           </ul>

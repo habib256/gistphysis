@@ -3,7 +3,7 @@
 //   node tests/verifier-scenarios.mjs [--complet] [--seulement 1,3,…]
 //
 // Chaque scénario ci-dessous a, un jour, révélé un défaut : il reste ici pour que le défaut ne
-// revienne pas. Sans --complet, une sélection rapide (quelques minutes) ; avec --complet, tous les
+// revienne pas. Sans --complet, une sélection (environ 25 minutes) ; avec --complet, tous les
 // réglages et toutes les tailles (plus long). À lancer après chaque modification du moteur, avec
 // tests/verifier-physique.mjs (qui contient les autres scénarios : surface horizontale, masse avec
 // les outils, bloc de glace et thermomètre, neige chauffée par-dessous, mélange de côté, air au ras
@@ -49,6 +49,8 @@ const visible = d => 0.97 * (1 - Math.exp(-d / 0.0025)) > 0.3;
 // bulles visibles (air chargé de vapeur sous de l'eau) dont l'eau juste au-dessus est à moins de 97 °C
 const bullesFroides = monde => { let n = 0; for (let i = monde.nx; i < monde.n; i++) if (monde.typ[i] === AIR && monde.v[i] > 0.2 && monde.typ[i - monde.nx] === EAU && monde.T[i - monde.nx] < 97) n++; return n; };
 const eauMoyenne = monde => { let s = 0, mm = 0; for (let i = 0; i < monde.n; i++) if (monde.typ[i] === EAU) { s += monde.T[i] * monde.m[i]; mm += monde.m[i]; } return mm ? s / mm : NaN; };
+// la même, dans un récipient seulement (la pièce est fermée : de l'eau condensée retombe aussi par terre, froide)
+const eauDuRecipient = (monde, x0, x1, y0, y1) => { let s = 0, mm = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * monde.nx + x; if (monde.typ[i] === EAU) { s += monde.T[i] * monde.m[i]; mm += monde.m[i]; } } return mm ? s / mm : NaN; };
 
 // ---------------------------------------------------------------- 1. Courbe de fusion
 if (partie(1, 'Courbe de fusion à tous les réglages')) {
@@ -126,11 +128,11 @@ if (partie(3, 'Récipients construits, chauffés de façons variées')) {
       monde.avancer();
       if (monde.compteurs.bulles > b0) { b0 = monde.compteurs.bulles; const f = bullesFroides(monde); if (f) froides.push(`${W}×${H} ${chauffe} (pas ${k}, ${f} cases)`); }
       if (k % 60 || monde.compteurs.bulles > 0) continue;   // avant l'ébullition : la température monte
-      const T = eauMoyenne(monde); max = Math.max(max, T); baisse = Math.max(baisse, max - T);
+      const T = eauDuRecipient(monde, x0, x1, fond - H, fond - 1); max = Math.max(max, T); baisse = Math.max(baisse, max - T);
     }
     // chauffée sur toute la largeur du fond, l'eau doit bouillir ; ailleurs, un équilibre sous 100 °C est possible (annoncé)
     if (monde.compteurs.bulles === 0 && (chauffe === 'dessous' || chauffe === 'fond-chaud')) sansBulle.push(`${W}×${H} ${chauffe} (${r(eauMoyenne(monde), 0)} °C)`);
-    if (monde.compteurs.bulles === 0) equilibres.push(`${W}×${H} ${chauffe} (${r(eauMoyenne(monde), 0)} °C)`);
+    if (monde.compteurs.bulles === 0) equilibres.push(`${W}×${H} ${chauffe} (${r(eauDuRecipient(monde, x0, x1, fond - H, fond - 1), 0)} °C)`);
     // (à l'équilibre sous 100 °C, la température oscille un peu quand la ligne de surface se vide)
     // (chauffé par le côté, la plaque touche de moins en moins d'eau quand le niveau baisse : la
     // température peut alors baisser, c'est attendu ; on ne contrôle que les chauffages par-dessous)

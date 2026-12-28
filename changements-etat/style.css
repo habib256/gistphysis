@@ -45,6 +45,7 @@ button.large { width: 100%; margin-top: 6px; }
 
 /* Zone principale */
 #principal { flex: 1 1 auto; min-height: 0; display: flex; }
+#colonne { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 #vue { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; }
 #zone-scene { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; background: #0b0f14; }
 #scene {
@@ -74,6 +75,24 @@ button.large { width: 100%; margin-top: 6px; }
 #chrono { margin: 0 0 2px; font-weight: 700; font-variant-numeric: tabular-nums; }
 #courbe { flex: 1 1 auto; min-height: 0; width: 100%; display: block; }
 
+/* Répartition de l'eau entre ses états : une barre de longueur constante et les masses.
+   Chaque état a sa couleur (écarts contrôlés pour les daltonismes), un motif et un nom. */
+#repartition-matiere { flex: 0 0 auto; padding: 6px 8px; background: var(--panneau); font-variant-numeric: tabular-nums; }
+#barre { display: flex; gap: 2px; height: 18px; border-radius: 4px; overflow: hidden; background: #0b0f14; }
+#barre span { flex: 0 1 0; min-width: 0; }
+#legende { display: flex; gap: 4px 6px; margin: 5px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.2; }
+#legende li { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
+#legende li > span { margin-right: 4px; }
+#legende i { display: inline-block; width: 12px; height: 12px; margin-right: 4px; border-radius: 3px; vertical-align: -1px; }
+/* Motifs : petites images incluses ici, pas des dégradés répétés (leur premier affichage figeait la page
+   plusieurs secondes dans Chrome sans carte graphique) */
+[data-etat="glace"] { background: #eaf6ff url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAaElEQVR42pXLOwqAMBAA0cl2KQLBIm3ufwTP4Q0sLAIWIqTVRhAlv536jZmXDYjBT87Sa02HqPR+ZlFpwKR8jesYvKj05KyoNCAq3RqKujrUdHlo6MLQ1v+hqz/DiH6HQf0M4xoQlQZuxK5ichRy42QAAAAASUVORK5CYII=") 0 0 / 8px 8px; }
+[data-etat="liquide"] { background: #2f86e6; }
+[data-etat="gouttelettes"] { background: #8b949e url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAIAAAACUFjqAAAAb0lEQVR42mPsnjKPATdgYsALWOAsFSV5Yz0tBgaGs5eu3bn3EEVaRUk+wNMJwpaVltiwfR9EBdRwiD44gHMJ2A2VPnvpGrIonMvs5uXPwMDw7v3HV2/fc3Nxfvr8Zf/RU+hOY2BguHPvIVyUWH8DAIS6J7E7rHVwAAAAAElFTkSuQmCC") 0 0 / 5px 5px; }
+[data-etat="vapeur"] { background: #b57bff url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAECAIAAAA1REndAAAAGklEQVR42mPcWv2fARu4ces6nM3EQASgniIAdtEEwP9Amw0AAAAASUVORK5CYII=") 0 0 / 6px 2px; }
+[data-etat="sol"] { background: #b5763a; }
+[data-etat="dehors"] { background: #5d6a77 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAl0lEQVR42mP0CksSFhFlwAAP7t99+/o1pjgzKycfOzs7Fxc3moSAoNCvXz+/f/uGrkFUSuHD+/fE62EWlVJgYGAgXg9UA/F6EBqI1IOigRg96BoI6mESFsUWCffuvn2DJRIUFJWZFBSVSdLDBNFHvB4muF1E6mFCdh8xepjQ/ERQDxNmOODXw4I17BgYGDDT9oN7dxkYGADoB3HwppTX6wAAAABJRU5ErkJggg==") 0 0 / 8px 8px; }
+
 /* Panneau des commandes */
 #panneau { flex: 0 0 auto; width: 244px; overflow-y: auto; padding: 6px; background: var(--panneau); -webkit-overflow-scrolling: touch; }
 #panneau h2 { margin: 2px 0 6px; font-size: 15px; }
@@ -87,9 +106,20 @@ button.large { width: 100%; margin-top: 6px; }
 #communs { margin-top: 8px; }
 #lectures { font-size: 14px; font-variant-numeric: tabular-nums; }
 #lectures p { margin: 2px 0; }
+#lectures .hors-eau { display: inline-block; padding: 1px 6px; border-radius: 6px; background: var(--accent); color: #111; font-weight: 600; }
 #repartition { font-size: 14px; font-variant-numeric: tabular-nums; }
 #repartition h2 { margin: 8px 0 2px; font-size: 14px; }
 #repartition .ligne-rep { display: block; margin: 1px 0; }
+
+#energie { margin-top: 8px; border: 1px solid var(--bord); border-radius: 9px; font-size: 14px; }
+#energie summary { min-height: 44px; padding: 12px 10px; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+#energie summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+#energie table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#energie th, #energie td { padding: 4px 8px; border-top: 1px solid rgba(255,255,255,.14); text-align: left; font-weight: 400; }
+#energie td { text-align: right; white-space: nowrap; font-weight: 600; }
+#energie .somme th { font-weight: 600; }
+#energie p { margin: 6px 8px; }
+#energie .petit { font-size: 13px; color: var(--doux); }
 
 #tableau-zone { margin-top: 8px; max-height: 34vh; overflow-y: auto; border: 1px solid rgba(255,255,255,.2); border-radius: 8px; }
 #tableau { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -131,10 +161,19 @@ button.large { width: 100%; margin-top: 6px; }
   #app[data-partie="fusion"] #panneau { max-height: 40%; }
   #app[data-partie="fusion"] #zone-scene, #app[data-partie="fusion"] #experience { flex: 1 1 0; }
   .etiquette-scene { font-size: 12px; }
+  #legende { font-size: 12px; }
   #masses { font-size: 11px; padding: 3px 6px; }   /* téléphone : l'encadré des masses cache moins le ciel */
   #masses .petit { font-size: 10px; }
   #tableau-zone { max-height: 150px; }
   button { font-size: 14px; }
+}
+@media (max-width: 700px) {   /* le nom au-dessus de la masse : une seule rangée, même à 360 px */
+  #repartition-matiere { padding: 4px 5px; }
+  #barre { height: 14px; }
+  #legende { gap: 2px 3px; margin-top: 3px; font-size: 11px; }
+  #legende b, #legende li > span { display: inline; margin: 0; }
+  #legende b { display: block; }
+  #legende i { width: 9px; height: 9px; margin-right: 3px; }
 }
 /* Très petites hauteurs (téléphone couché) */
 @media (max-height: 420px) {

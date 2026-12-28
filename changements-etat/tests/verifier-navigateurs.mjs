@@ -16,6 +16,12 @@
 //      la même température, donnent exactement les mêmes pixels ; avec « Montrer la vapeur »,
 //      elles diffèrent ;
 //   3 bis. cycle : contraste sol sec / sol saturé, pluie sur le ciel, rivière visible à l'écran ;
+//   3 ter. états reconnaissables : une goutte, une brume (plus opaque quand elle contient plus d'eau), une
+//      flaque très mince se voient ; sans eau dans l'air, rien n'est dessiné ; l'éclaboussure disparaît ;
+//      barre de répartition (longueur constante, masses dont la somme est le total) ; bilan d'énergie
+//      (caché si le moteur ne le fournit pas, sinon total des échanges = changement d'énergie) ;
+//      « moins de mouvement » : pas de reflet animé (Chrome) ; thermomètre qui n'est plus dans l'eau
+//      (bécher vidé) signalé « hors de l'eau » sur la scène et dans les lectures, pas celui posé dans l'air ;
 //   4. tactile émulé : choisir l'outil au doigt, verser de l'eau d'un trait, poser puis faire
 //      glisser un thermomètre ;
 //   5. expérience de fusion : « Démarrer », relevé toutes les 15 s, tableau et fichier CSV
@@ -69,6 +75,7 @@ async function chrome() {
           await c.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}, o.s);
         },
         async capture(fichier) { const r = await c.send('Page.captureScreenshot', {format: 'png'}, o.s); writeFileSync(fichier, Buffer.from(r.data, 'base64')); },
+        moinsDeMouvement: () => c.send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]}, o.s),
         cpu: rate => c.send('Emulation.setCPUThrottlingRate', {rate}, o.s),
         fermer: () => fermer(o),
       };
@@ -157,13 +164,18 @@ const PRET = `(async()=>{for(let i=0;i<100;i++){if(window.Changements&&Changemen
 
 const MESURE = `(()=>{
   const W = innerWidth, H = innerHeight, d = document.documentElement;
-  const cibles = [...document.querySelectorAll('button, input, select')].filter(e => e.offsetParent !== null && !e.closest('[hidden]'));
+  const cibles = [...document.querySelectorAll('button, input, select, summary')].filter(e => e.offsetParent !== null && !e.closest('[hidden]'));
   const petits = [], coupes = [], deborde = [];
   for (const e of cibles) {
     const r = e.getBoundingClientRect(), nom = ((e.textContent || '').trim() || e.id || e.type).slice(0, 28);
     if (r.width < 43.5 || r.height < 43.5) petits.push(nom + ' ' + Math.round(r.width) + '×' + Math.round(r.height));
     if (r.left < -0.5 || r.right > W + 0.5) coupes.push(nom);
     if (e.tagName === 'BUTTON' && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)) deborde.push(nom);
+  }
+  for (const e of document.querySelectorAll('#legende li, #barre, #energie')) {   // rien ne dépasse de la fenêtre ni du voisin
+    if (e.offsetParent === null) continue;
+    const r = e.getBoundingClientRect();
+    if (r.left < -0.5 || r.right > W + 0.5 || e.scrollWidth > e.clientWidth + 1) coupes.push(e.id || e.textContent);
   }
   const v = Changements.vue(), m = Changements.monde(), app = document.getElementById('app').getBoundingClientRect();
   return {defile: d.scrollWidth > W + 1 || d.scrollHeight > H + 1, petits, coupes, deborde,
@@ -296,6 +308,110 @@ async function controler(nav, base) {
     await p.fermer();
   }
 
+  // 3 ter. États reconnaissables, répartition, énergie
+  await nav.relancer();
+  {
+    const p = await ouvrir('/index.html#bac-a-sable', 1024, 768);
+    const r = await p.ev(`(()=>{
+      const CE = window.ChangementsEtat, C = Changements; C.etat.enMarche = false;
+      C.etat.thermometres.length = 0;
+      const m = C.monde(), {nx, ny} = m, toile = document.getElementById('scene'), ctx = toile.getContext('2d');
+      for (let i = 0; i < m.n; i++) { m.typ[i] = CE.AIR; m.m[i] = 0; m.v[i] = 0; m.d[i] = 0; m.p[i] = 0; m.c[i] = 0; m.T[i] = 20; }
+      m.pas += 1000;
+      const X = Math.round(nx * 0.6), Y = Math.round(ny * 0.5);
+      const zone = (x0, y0, x1, y1) => { const v = C.vue(), a = Math.round((v.x + x0 * v.s) * v.dpr), b = Math.round((v.y + y0 * v.s) * v.dpr); return ctx.getImageData(a, b, Math.max(1, Math.round((x1 - x0) * v.s * v.dpr)), Math.max(1, Math.round((y1 - y0) * v.s * v.dpr))).data; };
+      const ecart = (a, b) => { let n = 0, s = 0; for (let k = 0; k < a.length; k += 4) { const e = Math.abs(a[k] - b[k]) + Math.abs(a[k + 1] - b[k + 1]) + Math.abs(a[k + 2] - b[k + 2]); if (e > 40) n++; s += e; } return {n, s}; };
+      const lire = () => zone(X - 8, Y - 8, X + 8, Y + 8);
+      C.dessiner(); const vide = lire(); C.dessiner(); const rien = ecart(vide, lire()).s;
+      let couleurs = new Set(); for (let k = 0; k < vide.length; k += 4) couleurs.add(vide[k] + ',' + vide[k + 1] + ',' + vide[k + 2]);
+      const i = Y * nx + X;
+      m.p[i] = 0.02; C.dessiner(); const goutte = ecart(vide, lire()).n; m.p[i] = 0;
+      const brume = q => { for (let y = Y - 3; y <= Y + 3; y++) for (let x = X - 3; x <= X + 3; x++) m.d[y * nx + x] = q; C.dessiner(); return ecart(vide, lire()).s; };
+      const brumes = [0.0003, 0.001, 0.003, 0.01].map(brume); brume(0); const apres = ecart(vide, lire()).s;
+      // goutte qui arrive sur le sol : éclaboussure, puis plus rien
+      const bas = () => zone(X - 5, ny - 5, X + 5, ny), solVide = bas(), js = (ny - 1) * nx + X;
+      m.p[js] = 0.05; C.dessiner(); m.p[js] = 0; m.pas += 7; C.dessiner(); const impact = ecart(solVide, bas()).n;
+      m.pas += 200; C.dessiner(); const impactFini = ecart(solVide, bas()).n;
+      // flaque d'un dixième de case d'épaisseur
+      for (let x = X - 8; x <= X + 8; x++) { const k = (ny - 1) * nx + x; m.typ[k] = CE.EAU; m.m[k] = 0.1; m.h[k] = CE.L_F + 4.18 * 20; }
+      C.dessiner(); const flaque = ecart(solVide, bas()).n / Math.round(10 * C.vue().s * C.vue().dpr);
+      return {rien, teintes: couleurs.size, goutte, brumes, apres, impact, impactFini, flaque: +flaque.toFixed(1)};
+    })()`);
+    verifier(`${N} bac à sable : air sans eau, rien de dessiné ; goutte visible ; brume d’autant plus opaque qu’elle contient d’eau ; éclaboussure qui disparaît ; flaque très mince visible (${r.flaque} pixels d’épaisseur)`,
+      r.rien === 0 && r.teintes === 1 && r.goutte >= 6 && r.brumes.every((b, k) => k === 0 ? b > 0 : b > 1.15 * r.brumes[k - 1]) && r.apres === 0 && r.impact > 0 && r.impactFini === 0 && r.flaque >= 1.8, r);
+    await p.fermer();
+  }
+  {
+    // Bécher vidé autour du thermomètre 1 ; un autre thermomètre posé exprès dans l'air
+    const p = await ouvrir('/index.html#bac-a-sable', 1024, 768);
+    const r = await p.ev(`(()=>{
+      const CE = window.ChangementsEtat, C = Changements, m = C.monde(); C.etat.enMarche = false;
+      const ths = C.etat.thermometres; ths.length = 1;
+      const dansLAir = {x: m.nx * 0.5, y: m.ny * 0.2}; ths.push(dansLAir);
+      const lignes = () => [...document.querySelectorAll('#lectures p')].map(e => e.textContent);
+      const toile = document.getElementById('scene'), ctx = toile.getContext('2d');
+      // pixels du fond jaune de l'étiquette, autour du haut de chaque thermomètre
+      const jaunes = th => { const v = C.vue(), a = Math.max(0, Math.round((v.x + th.x * v.s - 120) * v.dpr)), b = Math.max(0, Math.round((v.y + th.y * v.s - 75) * v.dpr));
+        const d = ctx.getImageData(a, b, Math.round(240 * v.dpr), Math.round(80 * v.dpr)).data; let n = 0;
+        for (let k = 0; k < d.length; k += 4) if (d[k] === 255 && d[k + 1] === 209 && d[k + 2] === 102) n++; return n; };
+      C.avancer(20);
+      const avant = {eau: m.thermometreDansLEau(ths[0]), air: m.thermometreDansLEau(dansLAir), lignes: lignes(), jaunes: ths.map(jaunes)};
+      const vider = () => { for (let i = 0; i < m.n; i++) if (m.typ[i] === CE.EAU || m.typ[i] === CE.GLACE) { m.typ[i] = CE.AIR; m.m[i] = 0; m.h[i] = 0; m.T[i] = 100; m.v[i] = 0; m.d[i] = 0; m.p[i] = 0; m.c[i] = 0; } };
+      vider(); C.avancer(3); const bulle = lignes();
+      for (let k = 0; k < 12; k++) { vider(); C.avancer(1); }
+      return {avant, bulle, apres: {lignes: lignes(), jaunes: ths.map(jaunes)}};
+    })()`);
+    verifier(`${N} thermomètre 1 : dans l’eau, lecture simple ; après 3 pas sans eau (le temps d’une bulle), pas encore de message ; bécher vidé, « hors de l’eau » sur la scène et dans les lectures ; celui posé dans l’air reste lisible, « dans l’air »`,
+      r.avant.eau && !r.avant.air && r.avant.lignes.every(t => !/hors de l’eau/.test(t)) && r.avant.jaunes.every(n => n === 0) && !/hors de l’eau/.test(r.bulle[0])
+        && /°C.*hors de l’eau : ce n’est plus la température de l’eau/.test(r.apres.lignes[0]) && r.apres.jaunes[0] > 200
+        && /dans l’air.*°C/.test(r.apres.lignes[1]) && !/hors de l’eau/.test(r.apres.lignes[1]) && r.apres.jaunes[1] === 0, r);
+    await p.capture(path.join(SORTIE, `${nav.chrome ? 'chrome' : 'firefox'}-thermometre-hors-eau.png`));
+    await p.fermer();
+  }
+  for (const partie of PARTIES) {
+    const p = await ouvrir('/index.html#' + partie, 360, 640);
+    if (nav.chrome) await p.moinsDeMouvement();
+    const LIRE = `(()=>{
+      const nb = t => Number(t.replace(/[^0-9,−]/g, '').replace('−', '-').replace(',', '.'));
+      const li = [...document.querySelectorAll('#legende li')].filter(e => !e.hidden), seg = [...document.querySelectorAll('#barre span')].filter(e => !e.hidden);
+      const larg = seg.map(e => e.getBoundingClientRect().width), ms = Changements.monde().masses();
+      return {noms: li.map(e => e.querySelector('span').textContent), somme: li.reduce((s, e) => s + nb(e.querySelector('b').textContent), 0), total: ms.total, dehors: ms.dehors || 0,
+        barre: Math.round(larg.reduce((a, b) => a + b, 0) + 2 * (seg.length - 1)), liquide: larg[seg.findIndex(e => e.dataset.etat === 'liquide')] || 0, partLiquide: ms.liquide / ms.total};
+    })()`;
+    if (partie === 'fusion') await p.ev(`(document.getElementById('b-demarrer').click(), true)`);
+    const suite = [];
+    for (const pas of [1, 800, 1200]) { await p.ev(`(Changements.etat.enMarche = false, Changements.avancer(${pas}), true)`); suite.push(await p.ev(LIRE)); }
+    const attendus = partie === 'cycle' ? 5 : 4;
+    verifier(`${N} #${partie} 360×640 : barre de répartition de longueur constante (${suite.map(s => s.barre).join(', ')} px), part de l’eau liquide juste, masses dont la somme est le total ; « Reste de la pièce » seulement si cette masse n’est pas nulle`,
+      suite.every(s => Math.abs(s.barre - suite[0].barre) <= 1 && Math.abs(s.somme - s.total) <= 0.35 && Math.abs(s.liquide / s.barre - s.partLiquide) < 0.03
+        && s.noms.length === attendus + (s.dehors >= 0.05 ? 1 : 0) && s.noms.includes('Reste de la pièce') === (s.dehors >= 0.05)), suite);
+    const e = await p.ev(`(()=>{
+      const m = Changements.monde(), b = document.getElementById('energie'), reel = typeof m.bilanEnergie === 'function';
+      const propre = Object.prototype.hasOwnProperty.call(m, 'bilanEnergie'), avant = m.bilanEnergie;
+      b.open = true; Changements.dessiner();
+      const lire = () => [...document.querySelectorAll('#energie-lignes tr')].map(t => [t.cells[0].textContent, t.cells[1].textContent]);
+      const vrai = reel ? {bilan: m.bilanEnergie(), lignes: lire()} : null, visible = b.offsetParent !== null;
+      m.bilanEnergie = undefined; Changements.dessiner(); const cache = b.hidden;
+      m.bilanEnergie = () => ({scene: 1500000, depart: 1000000, plaquesChaudes: 900000, plaquesFroides: -100000, soleil: 0, exterieur: -300000, outils: 0, ecart: 0});
+      Changements.dessiner(); const bouchon = lire();
+      const deborde = [...b.querySelectorAll('th, td, p')].filter(x => x.getBoundingClientRect().right > innerWidth + 0.5).length;
+      if (propre) m.bilanEnergie = avant; else delete m.bilanEnergie;
+      return {reel, visible, cache, vrai, bouchon, deborde};
+    })()`);
+    const dernier = l => l.slice(-2).map(x => x[1]);
+    verifier(`${N} #${partie} bilan d’énergie : caché sans le moteur, sinon affiché en kJ, sans débordement ; total des échanges et changement d’énergie affichés égaux`,
+      e.cache && !e.deborde && e.bouchon.some(l => /^Cédée (à l’extérieur de la pièce \(murs et air\)|à la salle|à l’atmosphère et au sous-sol)$/.test(l[0]) && l[1] === '−300,0 kJ') && dernier(e.bouchon).every(x => x === '+500,0 kJ')
+        && e.visible === e.reel, {reel: e.reel, bouchon: e.bouchon});
+    verifier(`${N} #${partie} bilan d’énergie du moteur : fourni, total des échanges = changement d’énergie de la scène`,
+      e.reel && Math.abs(e.vrai.bilan.ecart) <= 1e-6 * (Math.abs(e.vrai.bilan.plaquesChaudes) + Math.abs(e.vrai.bilan.soleil) + Math.abs(e.vrai.bilan.exterieur) + Math.abs(e.vrai.bilan.plaquesFroides) + 1)
+        && dernier(e.vrai.lignes)[0] === dernier(e.vrai.lignes)[1], e.vrai);
+    if (nav.chrome && partie === 'cycle') {
+      const fige = await p.ev(`(async()=>{ const c = document.getElementById('scene'); Changements.dessiner(); const a = c.toDataURL(); await new Promise(r => setTimeout(r, 400)); Changements.dessiner(); return a === c.toDataURL(); })()`);
+      verifier(`${N} cycle, « moins de mouvement » : en pause, deux dessins à 0,4 s d’écart sont identiques (reflets des rivières fixes)`, fige);
+    }
+    await p.fermer();
+  }
+
   // 4. Tactile émulé
   await nav.relancer();
   {
@@ -327,11 +443,13 @@ async function controler(nav, base) {
   await nav.relancer();
   {
     const p = await ouvrir('/index.html#bac-a-sable', 360, 640);
-    const r = await p.ev(`(()=>{ const C = Changements, m = C.monde(); C.etat.enMarche = false;
-      let graine = 12345; const alea = () => { graine = (graine * 1103515245 + 12345) & 0x7fffffff; return graine / 0x7fffffff; };
+    let r;
+    // 12 000 pas en six fois (une seule évaluation dépasserait le délai sur une machine chargée)
+    for (let tranche = 0; tranche < 6; tranche++) r = await p.ev(`(()=>{ const C = Changements, m = C.monde(); C.etat.enMarche = false;
+      const S = window.essaiTraits || (window.essaiTraits = {graine: 12345, premier: null, traits: 0});
+      const alea = () => { S.graine = (S.graine * 1103515245 + 12345) & 0x7fffffff; return S.graine / 0x7fffffff; };
       const outils = ['glace', 'neige', 'eau', 'verre', 'chaud', 'froid', 'gomme'], nx = m.nx, ny = m.ny;
-      let premier = null, traits = 0;
-      for (let k = 1; k <= 12000 && !premier; k++) {
+            for (let k = 1 + 2000 * ${tranche}; k <= 2000 * (${tranche} + 1) && !S.premier; k++) {
         m.avancer();
         if (k % 20 === 0) {
           const o = outils[Math.floor(alea() * outils.length)], R = [1, 2.5, 4.5][Math.floor(alea() * 3)];
@@ -340,12 +458,12 @@ async function controler(nav, base) {
           for (let s = 1; s <= n; s++) { const cx = gx + (gx2 - gx) * s / n, cy = gy + (gy2 - gy) * s / n;
             for (let y = Math.max(0, Math.floor(cy - R)); y <= Math.min(ny - 1, Math.ceil(cy + R)); y++) for (let x = Math.max(0, Math.floor(cx - R)); x <= Math.min(nx - 1, Math.ceil(cx + R)); x++)
               if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= R * R + 0.3) m.appliquerOutil(o, y * nx + x); }
-          traits++;
+          S.traits++;
         }
-        if (k % 10 === 0) for (let i = 0; i < m.n; i++) if (!Number.isFinite(m.T[i]) || !Number.isFinite(m.v[i]) || m.v[i] < -1e-9 || m.m[i] < -1e-9) { premier = {pas: k}; break; }
+        if (k % 10 === 0) for (let i = 0; i < m.n; i++) if (!Number.isFinite(m.T[i]) || !Number.isFinite(m.v[i]) || m.v[i] < -1e-9 || m.m[i] < -1e-9) { S.premier = {pas: k}; break; }
       }
       C.dessiner();
-      return {traits, premier, masses: document.getElementById('masses').innerText.replace(/\\n/g, ' | ')}; })()`);
+      return {traits: S.traits, premier: S.premier, masses: document.getElementById('masses').innerText.replace(/\\n/g, ' | ')}; })()`);
     verifier(`${N} 360×640 : ${r.traits} traits d’outils au hasard en 12 000 pas, sans valeur non finie ni négative, masse affichée (« ${r.masses.slice(0, 40)}… »)`, !r.premier && /Masse totale d’eau : [0-9]/.test(r.masses) && !/NaN/.test(r.masses), r);
     await p.fermer();
   }
@@ -451,6 +569,21 @@ async function controler(nav, base) {
         const s = (performance.now() - t0) / 1000;
         return {ms_par_pas: +pas.toFixed(1), ms_dessin: +dessin.toFixed(1), ms_par_image: +(parImage * pas + dessin).toFixed(1),
           observe_images_par_s: +(n / s).toFixed(1), observe_pas_par_s: +((m.pas - p0) / s).toFixed(1)};
+      })()`);
+      await p.cpu(1);
+      await p.fermer();
+    }
+    {
+      // bac à sable quand l'eau bout : brume, gouttes, buée, bulles
+      const p = await ouvrir('/index.html#bac-a-sable', 1024, 768);
+      await p.ev(`(Changements.etat.enMarche = false, true)`);
+      for (let k = 0; k < 8; k++) await p.ev(`(Changements.avancer(500), true)`);
+      await p.cpu(4);
+      mesures['bac à sable, brume et gouttes'] = await p.ev(`(()=>{
+        const m = Changements.monde();
+        let t0 = performance.now(); for (let k = 0; k < 30; k++) m.avancer(); const pas = (performance.now() - t0) / 30;
+        t0 = performance.now(); for (let k = 0; k < 15; k++) Changements.dessiner(); const dessin = (performance.now() - t0) / 15;
+        return {ms_par_pas: +pas.toFixed(1), ms_dessin: +dessin.toFixed(1), ms_par_image: +(2 * pas + dessin).toFixed(1)};
       })()`);
       await p.cpu(1);
       await p.fermer();

@@ -6,7 +6,7 @@
 //   bacASable(nx, ny, tAir) : une pièce, un bécher d'eau sur une plaque chauffante, un bloc de
 //                             glace, une flaque, une plaque froide contre le mur de droite ;
 //   cycle(tMer)             : coupe de l'océan Indien jusqu'au Piton des Neiges, vent (alizés) ;
-//   fusion(masse, niveau)   : bécher de glace pilée à −10 °C sur une plaque chauffante réglable.
+//   fusion(masse, niveau)   : bécher de glace pilée à −18 °C sur une plaque chauffante réglable.
 // Chaque fonction renvoie {monde, thermometres, infos}. Utilisable aussi dans Node (tests).
 
 'use strict';
@@ -20,17 +20,23 @@
     const {n, typ} = monde;
     for (let i = 0; i < n; i++) {
       monde.tAmb[i] = T;
-      if (typ[i] === AIR) { monde.T[i] = T; monde.v[i] = humidite * satLiquide(T); }
+      if (typ[i] === AIR) { monde.T[i] = T; monde.v[i] = humidite * monde.satL(T); }
     }
   }
 
+  const ECHELLE_VAPEUR = 1 / 16;
   // ---- Bac à sable ---------------------------------------------------------
   function bacASable(nx, ny, tAir = 20, {vide = false, vases = false} = {}) {
     const monde = new Monde(nx, ny, {
-      gParCase: 1, dt: 0.5, relaxAir: 0.002, kEvap: 0.015, kSubl: 0.004, brassage: 0.03, distBrassage: 3, aeration: 0.03,
-      convection: 0.8, tChaud: 170, tFroid: -25, evapChaud: 0.05, fenetreAeration: 6, melangeLiquide: 0.03, sitesBulles: true, seuilPluie: 0.06, seuilGivre: 0.3, dispersion: 8, diffGouttelettes: 0.08, depotGouttelettes: 0.01,
-      sortieHaut: 0.5 * satLiquide(tAir),
-      vasesCommunicants: true, chaleurAirHumide: true,
+      // Pièce fermée. Une case d'air saturée à 100 °C porte 1/16 de case d'eau : la vapeur prend 16 fois
+      // plus de place que l'eau liquide (1 600 fois en réalité). La capacité thermique de l'air est
+      // réduite avec elle, et ses échanges de chaleur avec les corps (pertes) sont augmentés d'autant :
+      // l'eau, la glace et les plaques reçoivent de l'air la même chaleur qu'avant.
+      echelleVapeur: ECHELLE_VAPEUR, pieceFermee: true, cAir: 0.1, pertes: 10,
+      gParCase: 1, dt: 0.5, relaxAir: 0.007, relaxMur: 40, etalementAir: 12, kEvap: 0.24, evapMax: 0.05 * ECHELLE_VAPEUR, evapChaud: 0.05 * ECHELLE_VAPEUR, kSubl: 0.064,
+      brassage: 0.021, distBrassage: 5, convection: 0.45, tChaud: 170, tFroid: -25, melangeLiquide: 0.03, sitesBulles: true,
+      seuilPluie: 0.0001, rayonGoutte: 4, masseGoutte: 0.006, probaGoutte: 0.018, chargeGoutte: 0.003, captureGoutte: 0.15, evapPluie: 0.05, adherence: 0.03, seuilGivre: 0.3, seuilFlaque: 0.3, dispersion: 8, diffGouttelettes: 0.03, depotGouttelettes: 0.05,
+      vasesCommunicants: true,
     });
     monde.rectangle(0, 0, nx - 1, ny - 1, AIR, tAir);
     const thermometres = [];
@@ -57,6 +63,9 @@
       const lb = Math.max(14, Math.round(nx * 0.16)), hb = Math.max(18, Math.round(ny * 0.32));
       const xb = Math.round(nx * 0.07) + 2;
       monde.rectangle(xb - 3, sol - 1, xb + lb + 2, sol, CHAUD, monde.r.tChaud);
+      // (rebords de verre : l'eau tombée par terre ne touche pas directement la plaque)
+      monde.rectangle(xb - 4, sol - 1, xb - 4, sol, VERRE, tAir);
+      monde.rectangle(xb + lb + 3, sol - 1, xb + lb + 3, sol, VERRE, tAir);
       const fond = sol - 2;
       monde.rectangle(xb - 1, fond - hb, xb - 1, fond, VERRE, tAir);
       monde.rectangle(xb + lb, fond - hb, xb + lb, fond, VERRE, tAir);
@@ -100,10 +109,10 @@
     const {nx, ny, ySea, yFond, xCote, xSommet, ySommet, xCoteSousLeVent: xEst, xSourceVent, xFinSol, cavite, fissure} = CYCLE;
     const monde = new Monde(nx, ny, {
       gParCase: 1, dt: 0.5, relaxAir: 0.03, relaxSol: 0.02, relaxOcean: 0.01,
-      kEvap: 0.15, kEvapTerre: 0.01, plafondAir: 0.77, brassage: 0.3, distBrassage: 3, brassageYMin: 66, brassageHaut: 0.015, brassageAir: false, chaleurVapeur: 0,
+      kEvap: 0.15, kEvapTerre: 0.01, plafondAir: 0.77, brassage: 0.3, distBrassage: 3, brassageYMin: 66, brassageHaut: 0.015, brassageAir: false,
       glissementNeige: true, convection: 0, convectionLiquide: 0, diffGouttelettes: 0.01,
-      chuteGouttelettes: 0.004, seuilPluie: 0.0025, tauxPluie: 0.08, evapPluie: 0.004, seuilFlaque: 0.3, seuilGivre: 0.25, tailleGoutte: 0.002,
-      sol: true, solFixe: true, alterner: true, bordsSolides: false, conductionAir: 0, capaciteSol: 0.35, kInfiltration: 0.03, kNappe: 0.006, kSource: 0.2, kReservoir: 0.0002, kProfond: 0.0001, kCavite: 0.0004, ventVariable: 12000,
+      chuteGouttelettes: 0.004, seuilPluie: 0.0022, tauxPluie: 0.2, evapPluie: 0.004, seuilFlaque: 0.3, seuilGivre: 0.25, tailleGoutte: 0.002,
+      sol: true, solFixe: true, alterner: true, bordsSolides: false, conductionAir: 0, capaciteSol: 0.38, kInfiltration: 0.03, kNappe: 0.006, kSource: 0.2, kReservoir: 0.0002, kProfond: 0.0001, kCavite: 0.00036, ventVariable: 12000,
       kSolBas: 0.025, kSolCote: 0.03, kSortieSol: 0.05, kEvapSol: 0.01, dispersion: 6, soleil: 0,
     });
     // Relief : haut du sol (ou du fond de l'océan) pour chaque colonne
@@ -161,7 +170,7 @@
           const estFissure = x >= fissure.x0 && x <= fissure.x1 && y < cavite.y0 && prof >= CYCLE.epaisseurSol;
           monde.poser(i, estSol || estFissure ? SOL : ROCHE, prof >= 2 ? tSousSol(y) : tAir(Math.min(y, ySea)), estFissure ? {drap: FISSURE} : {});
           // au départ : nappe dans le bas de la couche de sol, sol humide au-dessus
-          if (estSol) monde.m[i] = prof >= 3 ? 0.35 : 0.05;
+          if (estSol) monde.m[i] = prof >= 3 ? monde.r.capaciteSol : 0.05;
           if (estFissure) monde.m[i] = 0.1;
         } else if (y > ySea) monde.poser(i, EAU, tMer);
         else monde.poser(i, AIR, tAir(y));
@@ -227,7 +236,7 @@
   function fusion(masse = 150, niveau = 3, agitation = true) {
     const {nx, ny, x0, x1, yHaut, yFond, gParCase} = FUSION;
     const monde = new Monde(nx, ny, {
-      gParCase, dt: 0.1, puissance: niveau * FUSION.wattsParNiveau, cPlaque: 3, relaxAir: 0.002, flottaison: 0, pertes: 0.12, sitesBulles: true,
+      gParCase, dt: 0.1, puissance: niveau * FUSION.wattsParNiveau, cPlaque: 3, relaxAir: 0.002, flottaison: 0, pertes: 0.12, sitesBulles: true, porteeSites: 3,
       relaxSol: 0.02, kEvap: 0.0004, kSubl: 0.0005, brassage: 0.3, distBrassage: 4, convection: 0.4,
       seuilPluie: 0.08, agitation, zoneAgitation: {x0, x1, y0: yHaut, y1: yFond - 1}, dispersion: 8,
     });
@@ -237,7 +246,7 @@
     monde.rectangle(x0 - 1, yHaut, x0 - 1, yFond, VERRE, 20);
     monde.rectangle(x1 + 1, yHaut, x1 + 1, yFond, VERRE, 20);
     monde.rectangle(x0 - 1, yFond, x1 + 1, yFond, VERRE, 20);
-    // Glace pilée à −10 °C, en grains, depuis le fond
+    // Glace pilée à −18 °C, en grains, depuis le fond
     let reste = Math.round(masse / gParCase);
     const largeur = x1 - x0 + 1;
     for (let y = yFond - 1; y >= yHaut && reste > 0; y--) {

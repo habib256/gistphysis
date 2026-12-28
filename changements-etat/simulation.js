@@ -119,7 +119,6 @@
     chaleurVapeur: C_EAU, // capacité thermique (par case de masse) de la vapeur et des gouttelettes portées
                           // par l'air, comptée avec celle de l'air ; la même que dans hVapeur, pour que
                           // l'énergie soit conservée (0 : non comptée, cycle de l'eau)
-    chaleurAirHumide: false, // bac à sable : tenir compte aussi de la pluie et du givre en formation
     cVerre: 1.5, cSol: 3, cPlaque: 3,
     tChaud: 160, tFroid: -25,
     puissance: null,      // W : plaque à puissance réglable ; null : plaque à température fixe
@@ -131,6 +130,10 @@
     evapChaud: 0,         // bac à sable : plafond d'évaporation plus haut pour l'eau très chaude
     plafondAir: 0,        // > 0 : l'évaporation s'arrête à cette fraction de la saturation de l'air touché
     kSubl: 0.01,          // sublimation (et condensation solide) à la surface de la glace
+    echelleVapeur: 1,     // quantité de vapeur d'une case d'air saturée à 100 °C, en cases d'eau (voir README)
+    pieceFermee: false,   // bac à sable : pièce fermée, ses murs, son plafond et son sol sont à la température tAmb
+    relaxMur: 0,          // l'air qui touche un mur de la pièce échange (1 + relaxMur) fois plus de chaleur
+    adherence: 0,         // eau (par case) qui reste accrochée à une paroi (buée) avant de ruisseler
     brassage: 0.5,        // brassage de la vapeur dans l'air (0 à 0,5)
     distBrassage: 5,      // distance maximale du brassage (cases)
     brassageAir: true,    // le brassage mélange aussi la chaleur et les gouttelettes (sinon : la vapeur seule)
@@ -142,6 +145,12 @@
     depotGouttelettes: 0.05, // part des gouttelettes qui se dépose par pas sur une paroi touchée
     seuilPluie: 0.05,     // gouttelettes par case au-delà desquelles se forment des gouttes de pluie
     tauxPluie: 0.05, evapPluie: 0.05, seuilFlaque: 0.5, seuilGivre: 0.5,
+    rayonGoutte: 0,       // > 0 : une goutte naît d'un coup en rassemblant les gouttelettes à cette distance (cases)
+    probaGoutte: 0.02,    // … avec cette probabilité par pas dans une case de nuage bien chargée
+    partGoutte: 0.6,      // … en prenant cette part des gouttelettes (il reste un peu de brume)
+    chargeGoutte: 0.0025, // … (gouttelettes par case à partir desquelles la probabilité est entière)
+    masseGoutte: 0.02,    // … si elles suffisent à faire une goutte de cette masse
+    captureGoutte: 0.3,   // part des gouttelettes qu'une goutte ramasse dans chaque case qu'elle traverse
     tailleGoutte: 0,      // dans un nuage, la pluie ne tombe qu'une fois les gouttes assez grosses
     conductionAir: 0.12,  // conduction entre deux cases d'air
     ventVariable: 0,      // cycle : période (en pas) des variations des alizés (0 : vent constant)
@@ -151,12 +160,14 @@
     kAirEau: 0.04,        // échange de chaleur entre l'eau et l'air qui la touche
     pertes: 1,            // facteur des échanges de chaleur avec l'air et le sol (voir tableConduction)
     convection: 0.6,      // montée de l'air chaud (probabilité de base)
+    etalementAir: 12,     // pièce fermée : distance maximale d'étalement de l'air chaud sous un plafond (cases)
     convectionLiquide: 0.9, // montée de l'eau liquide plus chaude que celle du dessus
     flottaison: 0.3,      // probabilité par pas qu'un grain de glace sous l'eau remonte
     dispersion: 8,        // distance d'étalement d'un liquide vers un endroit plus bas
     vasesCommunicants: false, // bac à sable : écoulement par un passage submergé
     agitation: false, zoneAgitation: null,
     sitesBulles: false,   // la réserve d'ébullition se rassemble en quelques sites (bulles plus tôt)
+    porteeSites: 1,       // … distance (cases) à laquelle un site plus avancé attire la réserve d'un autre
     melangeLiquide: 0,    // brassage de chaque masse d'eau liquide (par °C d'écart entre la plus chaude et la plus froide)
     glissementNeige: false, // cycle : la glace épaisse sur le relief glisse en grains vers le bas
     sortieHaut: 0,        // > 0 : la vapeur au-delà de cette quantité part dans le reste de la pièce
@@ -225,8 +236,17 @@
       this.temps = 0;           // durée simulée (s)
       this.compteurs = {fusion: 0, solidification: 0, evaporation: 0, ebullition: 0, bulles: 0,
         condensationLiquide: 0, condensationSolide: 0, sublimation: 0, pluie: 0,
-        infiltration: 0, versOcean: 0, pluieSurOcean: 0, source: 0, goutteCavite: 0, profond: 0, resurgence: 0};
+        infiltration: 0, versOcean: 0, pluieSurOcean: 0, source: 0, goutteCavite: 0, profond: 0, resurgence: 0,
+        pluieAuSol: 0};      // pluie arrivée sur une surface (sol, eau, glace, fond d'un récipient)
       this.nbChaud = 0;
+      // Registre des échanges d'énergie avec ce qui n'est pas dans la scène (J par gramme d'une case ;
+      // positif : reçu par la scène). Chaque échange y est inscrit là où il a lieu.
+      this.reg = {plaquesChaudes: 0, plaquesFroides: 0, soleil: 0, outils: 0,
+        murs: 0,          // murs de la pièce, atmosphère autour de la scène, océan au large
+        sousSol: 0,       // sol et roche à température fixe, paillasse
+        air: 0,           // air qui entre ou sort quand l'eau libère ou occupe une case (pression constante)
+        vapeurSortie: 0}; // vapeur et brume parties dans le reste de la pièce (expérience de fusion)
+      this.energieDepart = null;   // énergie au premier pas (la scène est alors construite)
       this.horsChamp = 0;       // eau partie dans le reste de la pièce (expérience de fusion)
     }
 
@@ -235,7 +255,9 @@
     // ses gouttelettes, son givre et sa pluie passent dans la case d'air la plus proche : poser une
     // paroi ou une plaque ne change pas la masse d'eau, poser de l'eau l'augmente de ce qui est posé.
     poser(i, t, T, opts = {}) {
+      const compter = this.energieDepart !== null;   // après le premier pas : c'est un outil
       if (this.typ[i] === AIR && t !== AIR) this.deplacerContenuAir(i);
+      if (compter) this.reg.outils -= this.energieCase(i);
       this.typ[i] = t; this.drap[i] = opts.drap || 0;
       this.v[i] = this.d[i] = this.c[i] = this.p[i] = 0;
       this.T[i] = T;
@@ -248,24 +270,25 @@
         this.h[i] = 0;
       }
       if (t === AIR) this.v[i] = opts.v || 0;
+      if (compter) this.reg.outils += this.energieCase(i);
     }
     deplacerContenuAir(i) {
       const {nx, ny, typ, v, d, c, p} = this;
       if (v[i] === 0 && d[i] === 0 && c[i] === 0 && p[i] === 0) return;
       const x0 = i % nx, y0 = (i / nx) | 0;
-      for (let R = 1; R <= 12; R++) {
+      for (let R = 1; R <= Math.max(nx, ny); R++) {
         for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== R) continue;
           const x = x0 + dx, y = y0 + dy;
           if (x < 0 || y < 0 || x >= nx || y >= ny) continue;
           const j = y * nx + x;
           if (typ[j] !== AIR) continue;
-          v[j] += v[i]; d[j] += d[i]; c[j] += c[i]; p[j] += p[i];
-          v[i] = d[i] = c[i] = p[i] = 0;
+          this.verserContenuAir(i, j);
           return;
         }
       }
-      // aucune case d'air à proximité : l'eau est comptée avec celle partie dans le reste de la pièce
+      // plus aucune case d'air dans toute la scène : cette eau en sort (seul cas possible dans une pièce fermée)
+      this.reg.vapeurSortie -= this.energieCase(i) - this.r.cAir * this.T[i];
       this.horsChamp += v[i] + d[i] + c[i] + p[i];
       v[i] = d[i] = c[i] = p[i] = 0;
     }
@@ -277,14 +300,48 @@
     // ---- Lecture --------------------------------------------------------
     capa(i) {
       switch (this.typ[i]) {
-        case AIR: return this.r.cAir;
+        case AIR: return this.capAir(i);
         case EAU: return C_EAU * this.m[i];
         case GLACE: return C_GLACE * this.m[i];
         case VERRE: return this.r.cVerre;
-        case SOL: case ROCHE: return this.r.cSol;
+        case SOL: case ROCHE: return this.r.cSol + C_EAU * this.m[i];   // avec l'eau que le sol retient
         case CHAUD: return this.r.puissance === null ? Infinity : this.r.cPlaque;
         default: return Infinity;
       }
+    }
+
+    // Capacité thermique d'une case d'air, avec tout ce qu'elle porte (vapeur, gouttelettes, pluie, givre)
+    capAir(i) { return this.r.cAir + C_EAU * (this.v[i] + this.d[i] + this.p[i]) + C_GLACE * this.c[i]; }
+
+    // Saturation de l'air dans cette scène (échelle comprise), en cases d'eau
+    satL(T) { return this.r.echelleVapeur * lireTable(TAB_L, T); }
+    satS(T) { return this.r.echelleVapeur * lireTable(TAB_S, T); }
+
+    // Ajoute à la case d'air j une masse q de vapeur, ou d'eau liquide (pluie), d'enthalpie massique hq :
+    // la température de la case est celle qui conserve l'énergie.
+    verserVapeur(j, q, hq) {
+      const C = this.capAir(j);
+      this.T[j] = (C * this.T[j] + q * (hq - L_F - L_V)) / (C + C_EAU * q);
+      this.v[j] += q;
+    }
+    verserPluie(j, q, hq) {
+      const C = this.capAir(j);
+      this.T[j] = (C * this.T[j] + q * (hq - L_F)) / (C + C_EAU * q);
+      this.p[j] += q;
+    }
+    // Tout ce que porte la case d'air i (sans son air) passe dans la case d'air j
+    verserContenuAir(i, j) {
+      const {v, d, c, p, T} = this;
+      const Cj = this.capAir(j), Cq = this.capAir(i) - this.r.cAir;
+      T[j] = (Cj * T[j] + Cq * T[i]) / (Cj + Cq);
+      v[j] += v[i]; d[j] += d[i]; c[j] += c[i]; p[j] += p[i];
+      v[i] = d[i] = c[i] = p[i] = 0;
+    }
+    // Le sol i reçoit une masse q d'eau (il reprend ensuite sa température : voir chaleur)
+    mouillerSol(i, q, hq) {
+      const C = this.capa(i);
+      this.T[i] = (C * this.T[i] + q * (hq - L_F)) / (C + C_EAU * q);
+      this.m[i] += q;
     }
 
     // Masses en grammes, par état
@@ -312,21 +369,46 @@
     // et glace, air avec sa vapeur, ses gouttelettes, sa pluie et son givre, parois, plaques, sol.
     // Les plaques froides (température imposée) ne comptent pas.
     energie() {
-      const {n, typ, m, h, T, v, d, c, p} = this, r = this.r;
       let E = 0;
-      for (let i = 0; i < n; i++) {
-        const t = typ[i], Ti = T[i];
-        if (t === EAU || t === GLACE) E += m[i] * h[i];
-        else if (t === AIR) E += r.cAir * Ti + v[i] * hVapeur(Ti) + (d[i] + p[i]) * hLiquide(Ti) + c[i] * C_GLACE * Ti;
-        else if (t === VERRE) E += r.cVerre * Ti;
-        else if (t === CHAUD && r.puissance !== null) E += r.cPlaque * Ti;
-        else if (t === SOL || t === ROCHE) E += r.cSol * Ti;
-      }
+      for (let i = 0; i < this.n; i++) E += this.energieCase(i);
       return E;
+    }
+    energieCase(i) {
+      const t = this.typ[i], Ti = this.T[i], r = this.r;
+      if (t === EAU || t === GLACE) return this.m[i] * this.h[i];
+      if (t === AIR) return r.cAir * Ti + this.v[i] * hVapeur(Ti) + (this.d[i] + this.p[i]) * hLiquide(Ti) + this.c[i] * C_GLACE * Ti;
+      if (t === VERRE) return r.cVerre * Ti;
+      if (t === CHAUD) return r.puissance !== null ? r.cPlaque * Ti : 0;
+      if (t === SOL || t === ROCHE) return r.cSol * Ti + this.m[i] * hLiquide(Ti);
+      return 0;
+    }
+
+    // Le bilan part de la scène construite : premier pas, premier outil ou première lecture.
+    demarrerBilan() {
+      this.energieDepart = this.energie();
+      for (const k in this.reg) this.reg[k] = 0;
+    }
+
+    // Bilan d'énergie (J) : énergie de la scène = énergie de départ + tout ce qui a été échangé.
+    // plaquesFroides et exterieur sont négatifs quand la scène perd de l'énergie. ecart : ce que le
+    // registre n'explique pas (il doit rester au niveau de l'arrondi du calcul).
+    bilanEnergie() {
+      if (this.energieDepart === null) this.demarrerBilan();
+      const g = this.r.gParCase, R = this.reg, scene = this.energie(), depart = this.energieDepart;
+      const exterieur = R.murs + R.sousSol + R.air + R.vapeurSortie;
+      const ecart = scene - depart - (R.plaquesChaudes + R.plaquesFroides + R.soleil + exterieur + R.outils);
+      return {scene: scene * g, depart: depart * g, plaquesChaudes: R.plaquesChaudes * g, plaquesFroides: R.plaquesFroides * g,
+        soleil: R.soleil * g, exterieur: exterieur * g, outils: R.outils * g, ecart: ecart * g};
+    }
+    // Détail de « exterieur » (J)
+    detailExterieur() {
+      const g = this.r.gParCase, R = this.reg;
+      return {murs: R.murs * g, sousSol: R.sousSol * g, air: R.air * g, vapeurSortie: R.vapeurSortie * g};
     }
 
     // Les outils du bac à sable, sur une case (utilisé par l'app et par les tests)
     appliquerOutil(outil, i) {
+      if (this.energieDepart === null) this.demarrerBilan();
       const t = this.typ[i];
       switch (outil) {
         case 'glace': if (t === AIR) this.poser(i, GLACE, -10); break;
@@ -337,7 +419,11 @@
         case 'froid': if (t === AIR || t === VERRE || t === CHAUD) this.poser(i, FROID, this.r.tFroid); break;
         case 'gomme':
           if (t !== AIR) this.poser(i, AIR, this.tAmb[i]);
-          else { this.d[i] = 0; this.c[i] = 0; this.p[i] = 0; }
+          else {
+            this.reg.outils -= this.energieCase(i);
+            this.d[i] = 0; this.c[i] = 0; this.p[i] = 0;
+            this.reg.outils += this.energieCase(i);
+          }
           break;
         default: break;
       }
@@ -394,6 +480,7 @@
 
     // ---- Un pas de simulation --------------------------------------------
     avancer() {
+      if (this.energieDepart === null) this.demarrerBilan();
       this.pas++;
       this.temps += this.r.dt;
       this.deplacer();
@@ -409,8 +496,9 @@
       // vent : deux fois avec le taux normal (un seul transport au taux doublé emporterait la vapeur sur plusieurs cases d’un coup)
       if (this.r.vent && A) { this.advecter(1); if (alt) this.advecter(1); }
       if (B) this.brasserVapeur(f);
-      if (this.r.sortieHaut) this.aerer();
-      if (A) this.gouttelettes(f);
+      if (this.r.sortieHaut && !this.r.pieceFermee) this.aerer();
+      // (bac à sable : les gouttelettes, lentes, bougent un pas sur deux avec des taux doublés)
+      if (this.r.pieceFermee) { if (pair) this.gouttelettes(2); } else if (A) this.gouttelettes(f);
       this.pluie();
       this.chaleur(1);   // la chaleur à chaque pas (la conduction eau-eau ne peut pas être doublée sans devenir instable)
       if (this.r.agitation && this.r.zoneAgitation) this.agiter();
@@ -723,6 +811,7 @@
           }
         }
         const liste = membres.subarray(0, nm);
+        if (!tombe && !this.r.ocean && this.flotter(liste, id)) { id++; continue; }
         if (tombe) {
           liste.sort();
           for (let k = nm - 1; k >= 0; k--) { const i = liste[k]; this.echanger(i, i + nx); etiq[i + nx] = id; etiq[i] = -2; }
@@ -732,6 +821,68 @@
         }
         id++;
       }
+    }
+
+    // Un bloc de glace dans l'eau s'enfonce ou remonte d'une ligne jusqu'à ce que les neuf dixièmes de
+    // son volume environ soient sous la surface (la glace est un peu moins dense que l'eau). Quand il
+    // descend, l'eau qu'il déplace passe au-dessus de lui puis s'écoule : le niveau monte. Quand il
+    // remonte, l'eau de la surface remplit la place laissée dessous. Renvoie vrai si le bloc est dans
+    // l'eau et que sa place est réglée ici.
+    flotter(liste, id) {
+      const {n, nx, typ, drap, etiq} = this;
+      // surface de l'eau autour du bloc (à gauche et à droite)
+      let sy = 0, ns = 0, descend = true, eauDessous = false, monte = true;
+      const solide = t => t === VERRE || t === CHAUD || t === FROID;
+      for (const i of liste) {
+        const x = i % nx, b = i + nx, a = i - nx;
+        if (b >= n || (etiq[b] !== id && typ[b] !== EAU && typ[b] !== AIR)) descend = false;
+        else if (typ[b] === EAU) eauDessous = true;
+        if (a < 0 || (etiq[a] !== id && typ[a] !== EAU && typ[a] !== AIR)) monte = false;
+        if (drap[i] & GIVRE) {
+          if ((x > 0 && solide(typ[i - 1])) || (x < nx - 1 && solide(typ[i + 1])) || (a >= 0 && solide(typ[a]))) return false;
+        }
+        for (const j of [x > 0 ? i - 1 : -1, x < nx - 1 ? i + 1 : -1]) {
+          if (j < 0 || typ[j] !== EAU) continue;
+          let s = j;
+          while (s >= nx && typ[s - nx] === EAU) s -= nx;
+          if (s >= nx && typ[s - nx] === AIR) { sy += (s - s % nx) / nx + 1 - Math.min(1, this.m[s]); ns++; }
+        }
+      }
+      if (!ns) {
+        // aucun côté dans l'eau : le bloc est-il posé sur l'eau ?
+        for (const i of liste) if (i + nx < n && typ[i + nx] === EAU) { sy += ((i / nx) | 0) + 2 - Math.min(1, this.m[i + nx]); ns++; }
+        if (!ns) return false;
+      }
+      const surface = sy / ns;
+      const immerge = dy => { let k = 0; for (const i of liste) k += Math.min(1, Math.max(0, ((i / nx) | 0) + dy + 1 - surface)); return k / liste.length; };
+      const f0 = Math.abs(immerge(0) - 0.9);
+      if (descend && eauDessous && Math.abs(immerge(1) - 0.9) < f0 - 0.01) {
+        liste.sort();
+        for (let k = liste.length - 1; k >= 0; k--) { const i = liste[k]; this.echanger(i, i + nx); etiq[i + nx] = id; etiq[i] = -2; }
+        return true;
+      }
+      if (monte && Math.abs(immerge(-1) - 0.9) < f0 - 0.01) {
+        liste.sort();
+        for (let k = 0; k < liste.length; k++) { const i = liste[k]; this.echanger(i, i - nx); etiq[i - nx] = id; etiq[i] = -2; }
+        // l'air passé sous le bloc est remplacé par de l'eau de la surface voisine
+        for (const i of liste) if (typ[i] === AIR && etiq[i] === -2 && (i / nx | 0) + 1 > surface) this.remplirSousGlace(i);
+        return true;
+      }
+      return !descend || eauDessous;
+    }
+    remplirSousGlace(i0) {
+      const {nx, n, typ, pile, marqueEau: marque} = this, stamp = ++this.tamponEau;
+      let fin = 0, haut = -1;
+      pile[fin++] = i0; marque[i0] = stamp;
+      for (let k = 0; k < fin; k++) {
+        const i = pile[k], x = i % nx;
+        if (i !== i0 && i >= nx && typ[i - nx] === AIR && marque[i - nx] !== stamp && (haut < 0 || i < haut)) haut = i;
+        for (const j of [x > 0 ? i - 1 : -1, x < nx - 1 ? i + 1 : -1, i - nx, i + nx]) {
+          if (j < 0 || j >= n || marque[j] === stamp || typ[j] !== EAU) continue;
+          marque[j] = stamp; pile[fin++] = j;
+        }
+      }
+      if (haut >= 0 && haut < i0) this.echanger(haut, i0);
     }
 
     // Cycle de l'eau : sur le relief, la neige et la glace accumulées au-delà de trois cases
@@ -749,7 +900,7 @@
     // De même, l'eau liquide plus chaude que celle du dessus monte (convection dans le liquide).
     convection() {
       const L = this.actifs(), A = this.actifsLignes;
-      const {nx, ny, typ, T, v, d, p, c, vu, r} = this, conv = r.convection, convL = r.convectionLiquide, s = this.pas;
+      const {nx, ny, typ, T, vu, r, tAmb} = this, conv = r.convection, etale = r.pieceFermee && conv > 0, convL = r.convectionLiquide, s = this.pas;
       for (let y = 1; y < ny; y++) {
         for (let kk = A[y]; kk < A[y + 1]; kk++) {
           const b = L[kk], a = b - nx;
@@ -769,9 +920,31 @@
           }
           if (ta !== AIR || tb !== AIR) continue;
           const dT = T[b] - T[a];
-          if (dT > 0.3 && this.alea() < conv * Math.min(1, dT / 5)) {
+          if (dT > 0.3) { if (this.alea() < conv * Math.min(1, dT / 5)) this.echangerAir(a, b); }
+          else if (etale && T[a] - tAmb[a] >= 2) this.etalerAirChaud(a, a - (y - 1) * nx, y - 1, conv);
+        }
+      }
+      if (convL > 0) this.convectionSousGlace();
+    }
+
+    // L'air chaud qui ne peut plus monter (plafond, air aussi chaud au-dessus) s'étale sur le côté
+    etalerAirChaud(i, x, y, conv) {
+      const {nx, typ, T} = this;
+      if (T[i] - this.tAmb[i] < 2 || (y > 0 && typ[i - nx] === AIR && T[i] - T[i - nx] > 0.3)) return;
+      const e = ((x + y + this.pas) & 1) ? 1 : -1, D = 1 + Math.floor(this.alea() * this.r.etalementAir);
+      if (x + e * D < 0 || x + e * D >= nx) return;
+      const j = i + e * D, dT = T[i] - T[j];
+      if (typ[j] !== AIR || dT < 0.5 || this.alea() >= conv * Math.min(1, dT / 5)) return;
+      for (let k = 1; k < D; k++) if (typ[i + e * k] !== AIR) return;   // (sans traverser de paroi)
+      this.echangerAir(i, j);
+    }
+
+    // Deux cases d'air échangent leur air, avec leur vapeur et leurs gouttelettes
+    echangerAir(a, b) {
+      const {T, v, d, p, c, r} = this;
+      {
             const Ta = T[a], Tb = T[b];
-            if (r.chaleurAirHumide && (p[a] || c[a] || p[b] || c[b])) {
+            if (p[a] || c[a] || p[b] || c[b]) {
               // Les deux volumes d'air emportent leur chaleur, vapeur et brume. La pluie et
               // le givre restent sur place et prennent la température du nouvel air à leur contact.
               const ma = r.cAir + r.chaleurVapeur * (v[a] + d[a]), mb = r.cAir + r.chaleurVapeur * (v[b] + d[b]);
@@ -783,10 +956,7 @@
             }
             let z = v[a]; v[a] = v[b]; v[b] = z;
             z = d[a]; d[a] = d[b]; d[b] = z;
-          }
-        }
       }
-      if (convL > 0) this.convectionSousGlace();
     }
 
     // L'eau plus chaude que 0 °C qui se trouve sous de la glace monte (elle est plus légère que l'eau
@@ -837,7 +1007,15 @@
     // faces des cases (schéma décentré, conservatif : ce qui sort d'une case entre dans l'autre).
     advecter(fac = 1) {
       fac *= this.forceVent();
-      const {nx, ny, typ, v, d} = this, {fx, fy} = this.r.vent;
+      const {nx, ny, typ, v, d, p, c, T} = this, {fx, fy} = this.r.vent, cA = this.r.cAir;
+      // la vapeur et les gouttelettes emportent leur chaleur
+      const transporter = (de, vers, f) => {
+        const qv = f * v[de];
+        let q = qv;
+        v[de] -= qv; v[vers] += qv;
+        if (d[de] > 0) { const qd = f * d[de]; d[de] -= qd; d[vers] += qd; q += qd; }
+        T[vers] += C_EAU * q * (T[de] - T[vers]) / (cA + C_EAU * (v[vers] + d[vers] + p[vers]) + C_GLACE * c[vers]);
+      };
       const periodique = this.r.ventPeriodique;
       for (let y = 0; y < ny; y++) {
         const ligne = y * (nx + 1);
@@ -848,8 +1026,7 @@
           const b = y * nx + x, a = x === 0 ? y * nx + nx - 1 : b - 1;
           if (typ[a] !== AIR || typ[b] !== AIR) continue;
           const de = F > 0 ? a : b, vers = F > 0 ? b : a, f = (F > 0 ? F : -F) * fac;
-          let q = f * v[de]; v[de] -= q; v[vers] += q;
-          q = f * d[de]; d[de] -= q; d[vers] += q;
+          transporter(de, vers, f);
         }
       }
       for (let y = 1; y < ny; y++) {
@@ -859,8 +1036,7 @@
           const b = y * nx + x, a = b - nx;
           if (typ[a] !== AIR || typ[b] !== AIR) continue;
           const de = F > 0 ? a : b, vers = F > 0 ? b : a, f = (F > 0 ? F : -F) * fac;
-          let q = f * v[de]; v[de] -= q; v[vers] += q;
-          q = f * d[de]; d[de] -= q; d[vers] += q;
+          transporter(de, vers, f);
         }
       }
     }
@@ -940,12 +1116,12 @@
         const fen = this.r.fenetreAeration;
         if (i >= nx && (T[i] - tAmb[i] > fen || tAmb[i] - T[i] > fen)) continue;
         const q = (i < nx ? 0.5 : k) * exces;
-        v[i] -= q; this.horsChamp += q;
+        v[i] -= q; this.horsChamp += q; this.reg.vapeurSortie -= q * hVapeur(T[i]);
       }
       for (let x = 0; x < nx; x++) {
         if (typ[x] !== AIR) continue;
         const q = 0.5 * d[x];
-        d[x] -= q; this.horsChamp += q;
+        d[x] -= q; this.horsChamp += q; this.reg.vapeurSortie -= q * hLiquide(T[x]);
       }
     }
 
@@ -953,14 +1129,20 @@
     gouttelettes(fac = 1) {
       const L = this.actifs(), A = this.actifsLignes;
       const {nx, ny, typ, d, m, h, T} = this, r = this.r;
+      // des gouttelettes passent de la case a à la case b, avec leur chaleur
+      const {v, p, c} = this, cA = r.cAir;
+      const passer = (a, b, q) => {
+        d[a] -= q; d[b] += q;
+        T[b] += C_EAU * q * (T[a] - T[b]) / (cA + C_EAU * (v[b] + d[b] + p[b]) + C_GLACE * c[b]);
+      };
       const D = r.diffGouttelettes * fac, chute = r.chuteGouttelettes * fac, abs = Math.min(0.9, r.absorptionGouttelettes * fac);
       for (let y = 0; y < ny; y++) {
         for (let kk = A[y]; kk < A[y + 1]; kk++) {
           const i = L[kk], x = i - y * nx;
           if (typ[i] !== AIR) continue;
-          const di = d[i];
-          if (x < nx - 1 && (di !== 0 || d[i + 1] !== 0) && typ[i + 1] === AIR) { const q = D * (d[i] - d[i + 1]); d[i] -= q; d[i + 1] += q; }
-          if (y < ny - 1 && (d[i] !== 0 || d[i + nx] !== 0) && typ[i + nx] === AIR) { const q = D * (d[i] - d[i + nx]); d[i] -= q; d[i + nx] += q; }
+          const di = d[i];   // (rien à répandre sous un dix-millionième de case)
+          if (x < nx - 1 && (di > 1e-7 || d[i + 1] > 1e-7) && typ[i + 1] === AIR) { const q = D * (d[i] - d[i + 1]); if (q > 0) passer(i, i + 1, q); else if (q < 0) passer(i + 1, i, -q); }
+          if (y < ny - 1 && (d[i] > 1e-7 || d[i + nx] > 1e-7) && typ[i + nx] === AIR) { const q = D * (d[i] - d[i + nx]); if (q > 0) passer(i, i + nx, q); else if (q < 0) passer(i + nx, i, -q); }
         }
       }
       for (let y = ny - 2; y >= 0; y--) {
@@ -968,12 +1150,12 @@
           const i = L[kk], x = i - y * nx;
           if (typ[i] !== AIR || d[i] <= 0) continue;
           const b = i + nx, tb = typ[b];
-          if (tb === AIR) { const q = chute * d[i]; d[i] -= q; d[b] += q; }
+          if (tb === AIR) passer(i, b, chute * d[i]);
           else if (tb === EAU || tb === GLACE) {
-            const q = abs * d[i];
+            const q = Math.min(abs * d[i], Math.max(0, 1.25 - m[b]));
             d[i] -= q;
             const mb = m[b];
-            h[b] = (h[b] * mb + q * hLiquide(T[i] > 0 ? T[i] : 0)) / (mb + q);
+            h[b] = (h[b] * mb + q * hLiquide(T[i])) / (mb + q);
             m[b] = mb + q;
             T[b] = temperatureDe(tb, h[b]);
           }
@@ -986,32 +1168,44 @@
     pluie() {
       const L = this.actifs(), A = this.actifsLignes;
       const {nx, ny, typ, d, p, v, m, h, T} = this, r = this.r;
-      const seuil = r.seuilPluie, taux = r.tauxPluie;
+      const seuil = r.seuilPluie, taux = r.tauxPluie, s4 = this.pas, rayon = r.rayonGoutte, adherence = r.adherence, tailleGoutte = r.tailleGoutte;
       for (let y = ny - 1; y >= 0; y--) {
         for (let kk = A[y]; kk < A[y + 1]; kk++) {
           const i = L[kk], x = i - y * nx;
-          if (typ[i] !== AIR) continue;
-          if (d[i] > seuil) { const q = (d[i] - seuil) * taux; d[i] -= q; p[i] += q; this.compteurs.pluie += q; }
+          if (typ[i] !== AIR || (d[i] === 0 && p[i] === 0)) continue;
+          if (rayon > 0) {
+            // (une case sur quatre est examinée à chaque pas, avec une probabilité quadruple)
+            if (d[i] > seuil && p[i] === 0) {
+              if (((x + 2 * y + s4) & 3) === 0) { const f = d[i] / r.chargeGoutte; if (this.alea() < 4 * r.probaGoutte * (f < 1 ? f * f : 1)) this.formerGoutte(i, x, y); }
+            }
+            else if (p[i] > 0 && d[i] > 0) { const q = r.captureGoutte * d[i]; d[i] -= q; p[i] += q; this.compteurs.pluie += q; }
+          } else if (d[i] > seuil) { const q = (d[i] - seuil) * taux; d[i] -= q; p[i] += q; this.compteurs.pluie += q; }
           let pi = p[i];
           if (pi <= 0) continue;
           // dans le nuage, les gouttes de pluie grossissent avant de tomber
-          if (d[i] > seuil && pi < r.tailleGoutte) continue;
+          if (d[i] > seuil && pi < tailleGoutte) continue;
           // évaporation de la pluie dans l'air non saturé
-          const manque = satLiquide(T[i]) - v[i];
+          const manque = this.satL(T[i]) - v[i];
           if (manque > 0) {
             let q = Math.min(pi, r.evapPluie * manque, 2 * r.cAir / L_V);
-            p[i] = pi -= q; v[i] += q; T[i] -= L_V * q / r.cAir;
+            p[i] = pi -= q; v[i] += q; T[i] -= L_V * q / this.capAir(i);
             this.compteurs.evaporation += q;
             if (pi <= 0) continue;
           }
           if (y === ny - 1) { this.accumulerPluie(i); continue; }
+          // buée : de petites gouttes restent accrochées à une paroi (mur, plafond, verre, plaque) ;
+          // devenues plus grosses, elles ruissellent ou se détachent
+          if (adherence > 0 && pi < adherence && (x === 0 || x === nx - 1 || y === 0
+            || typ[i - 1] >= VERRE || typ[i + 1] >= VERRE || typ[i - nx] >= VERRE)) continue;
           const b = i + nx, tb = typ[b];
-          if (tb === AIR) { p[b] += pi; p[i] = 0; }
-          else if (tb === EAU || tb === GLACE) {
+          if (tb === AIR) {
+            this.verserPluie(b, pi, hLiquide(T[i])); p[i] = 0;
+            if ((y + 1 === ny - 1 || typ[b + nx] !== AIR) && !(r.hautSol && y + 1 > r.hautSol[x])) this.compteurs.pluieAuSol += pi;   // (pas dans la cavité)
+          } else if (tb === EAU || tb === GLACE) {
             // (la case d'eau ne se remplit pas au-delà de 1,25 : le reste de la pluie attend au-dessus)
             const mb = m[b], q = r.ocean ? pi : Math.min(pi, Math.max(0, 1.25 - mb));
             if (q > 0) {
-              h[b] = (h[b] * mb + q * hLiquide(T[i] > 0 ? T[i] : 0)) / (mb + q);
+              h[b] = (h[b] * mb + q * hLiquide(T[i])) / (mb + q);
               m[b] = mb + q; T[b] = temperatureDe(tb, h[b]);
               if (r.ocean && r.ocean[b]) this.compteurs.pluieSurOcean += q;
               else if (tb === EAU) this.drap[b] |= VENUE_DU_CIEL;   // eau de pluie ou de source dans une rivière
@@ -1022,12 +1216,32 @@
             const place = r.capaciteSol - m[b];
             if (place > 0) {
               const q = Math.min(pi, place, r.kInfiltration * r.capaciteSol);
-              m[b] += q; p[i] = pi - q; this.compteurs.infiltration += q; this.infiltrationRecente[b] += q;
+              this.mouillerSol(b, q, hLiquide(T[i])); p[i] = pi - q; this.compteurs.infiltration += q; this.infiltrationRecente[b] += q;
             }
             this.accumulerPluie(i);
           } else this.accumulerPluie(i);
         }
       }
+    }
+    // Une goutte de pluie naît dans la brume : les gouttelettes voisines (sans traverser de paroi) se
+    // rassemblent en une goutte assez grosse pour tomber. Masse et chaleur passent dans la goutte.
+    formerGoutte(i0, x0, y0) {
+      const {nx, ny, typ, d, T} = this, R = this.r.rayonGoutte, part = this.r.partGoutte, prises = this.prisesGoutte || (this.prisesGoutte = []);
+      let nb = 0, M = 0, H = 0;
+      const prendre = i => { if (d[i] > 0) { prises[nb++] = i; M += d[i]; H += d[i] * hLiquide(T[i]); } };
+      for (let e = -1; e <= 1; e += 2) for (let dy = e < 0 ? 0 : 1; dy <= R; dy++) {
+        const y = y0 + e * dy;
+        if (y < 0 || y >= ny || typ[y * nx + x0] !== AIR) break;
+        const c = y * nx + x0;
+        prendre(c);
+        const Rx = Math.round(Math.sqrt(R * R + 1 - dy * dy));   // (un disque)
+        for (let dx = 1; dx <= Rx && x0 + dx < nx && typ[c + dx] === AIR; dx++) prendre(c + dx);
+        for (let dx = 1; dx <= Rx && x0 - dx >= 0 && typ[c - dx] === AIR; dx++) prendre(c - dx);
+      }
+      if (part * M < this.r.masseGoutte) return;
+      for (let k = 0; k < nb; k++) d[prises[k]] -= part * d[prises[k]];
+      this.verserPluie(i0, part * M, H / M);
+      this.compteurs.pluie += part * M;
     }
     accumulerPluie(i) {
       if (this.p[i] >= this.r.seuilFlaque) {
@@ -1043,23 +1257,25 @@
       const x = i % nx;
       const voisines = [i - nx, x > 0 ? i - 1 : -1, x < nx - 1 ? i + 1 : -1, i + nx];
       let vap = v[i];
-      for (const j of voisines) if (j >= 0 && j < n && typ[j] === AIR) { v[j] += vap; vap = 0; v[i] = 0; break; }
+      for (const j of voisines) if (j >= 0 && j < n && typ[j] === AIR) { if (vap > 0) this.verserVapeur(j, vap, hVapeur(T[i])); vap = 0; v[i] = 0; break; }
       const Ti = T[i];
       // (pas de case trop pleine : la pluie en trop passe dans l'air du dessus, s'il y en a)
       if (d[i] + p[i] + c[i] + vap > 1.25 && i >= nx && typ[i - nx] === AIR) {
         const q = Math.min(p[i], d[i] + p[i] + c[i] + vap - 1);
-        p[i - nx] += q; p[i] -= q;
+        this.verserPluie(i - nx, q, hLiquide(Ti)); p[i] -= q;
       }
       const M = d[i] + p[i] + c[i] + vap;
       if (M <= 0 || M > 1.25) return;   // (poche d'air fermée et très chargée : on attend)
-      const H = (d[i] + p[i]) * hLiquide(Ti > 0 ? Ti : 0) + c[i] * C_GLACE * (Ti < 0 ? Ti : 0) + vap * hVapeur(Ti);
+      const H = (d[i] + p[i]) * hLiquide(Ti) + c[i] * C_GLACE * Ti + vap * hVapeur(Ti);
+      this.reg.air -= this.r.cAir * Ti;   // l'air de la case s'en va
       typ[i] = t; drap[i] = drapeau;
       m[i] = M; h[i] = H / M; T[i] = temperatureDe(t, h[i]);
       v[i] = d[i] = c[i] = p[i] = 0;
     }
 
-    // Une case d'eau épuisée redevient de l'air (à la température de l'eau)
-    viderCase(i) {
+    // Une case d'eau épuisée redevient de l'air, à la température Ti (cet air vient d'autour de la scène)
+    viderCase(i, Ti = this.T[i]) {
+      this.reg.air += this.r.cAir * Ti; this.T[i] = Ti;
       this.typ[i] = AIR; this.drap[i] = 0; this.m[i] = 0; this.h[i] = 0;
       this.v[i] = this.d[i] = this.c[i] = this.p[i] = 0;
     }
@@ -1070,10 +1286,11 @@
       if (t === EAU || t === GLACE) {
         const mi = this.m[i];
         if (mi > 0) { this.h[i] += Q / mi; this.T[i] = temperatureDe(t, this.h[i]); }
-      } else if (t === AIR) this.T[i] += Q / this.r.cAir;
-      else {
+      } else {
         const C = this.capa(i);
         if (C !== Infinity) this.T[i] += Q / C;
+        else if (t === CHAUD) this.reg.plaquesChaudes -= Q;   // température imposée : elle garde cette énergie
+        else this.reg.plaquesFroides -= Q;
       }
     }
 
@@ -1093,6 +1310,7 @@
         if (nb > 0) {
           const dT = r.puissance * r.dt / r.gParCase / nb / r.cPlaque;
           for (let i = 0; i < n; i++) if (typ[i] === CHAUD) T[i] += dT;
+          this.reg.plaquesChaudes += nb * r.cPlaque * dT;
         }
       }
       if (r.soleil > 0 && r.colonnesSoleil) {
@@ -1105,15 +1323,20 @@
             if (t === AIR) continue;
             if (t !== EAU && t !== GLACE) break;
             const q = reste * Math.min(1, m[i]);
-            this.ajouterEnergie(i, q);
+            this.ajouterEnergie(i, q); this.reg.soleil += q;
             reste -= q;
           }
         }
       }
       // Conduction entre voisines (droite et bas), mise à jour au fur et à mesure (stable : k ≤ 0,5),
       // puis retour de la case vers sa température ambiante (air de la pièce ou de l'atmosphère, sol, océan).
-      const cAir = r.cAir, kVap = r.chaleurVapeur, {v, d, p, c} = this;
-      const cAirHumide = i => cAir + kVap * v[i] + (r.chaleurAirHumide ? C_EAU * (d[i] + p[i]) + C_GLACE * c[i] : 0);
+      const cAir = r.cAir, {v, d, p, c} = this;
+      const cAirHumide = i => cAir + C_EAU * (v[i] + d[i] + p[i]) + C_GLACE * c[i];
+      // énergie reçue pendant ce pas des cases à température fixe et de l'extérieur
+      let eChaud = 0, eFroid = 0, eSol = 0, eMurs = 0;
+      const fixe = (t, Q) => { if (t === CHAUD) eChaud += Q; else if (t === FROID) eFroid += Q; else eSol += Q; };
+      const hMax = H_EBU + L_V + 1000 * cAir;
+      const murs = r.pieceFermee ? r.relaxMur * r.relaxAir * fac : 0;
       const cVerre = r.cVerre, cSol = r.cSol, cChaud = r.puissance === null ? Infinity : r.cPlaque;
       let cSolL = cSol;
       const ocean = r.ocean, rA = r.relaxAir * fac, rS = r.relaxSol * fac, rV = r.relaxVerre * fac, rO = r.relaxOcean * fac;
@@ -1121,16 +1344,28 @@
       // ils échangent de la chaleur avec l'air et l'eau, mais pas entre eux (calcul plus rapide)
       const solFixe = r.solFixe;
       if (solFixe) { cSolL = Infinity; }
+      const kAir = K[AIR * NB_TYPES + AIR];
+      let iSuite = -1, capSuite = 0;
       for (let y = 0; y < ny; y++) {
         const base = y * nx, bas = y < ny - 1;
         for (let kk = A[y]; kk < A[y + 1]; kk++) {
           const i = L[kk], x = i - base, ti = typ[i], li = ti * NB_TYPES;
           const condI = ti === EAU || ti === GLACE;
           const terreI = ti === SOL || ti === ROCHE;
+          // (vapeur, brume, pluie et givre ne changent pas ici : la capacité calculée pour la case de droite resservira)
+          const capI = ti === AIR ? (iSuite === i ? capSuite : cAirHumide(i)) : 0;
           for (let e = 0; e < 2; e++) {
             let j;
             if (e === 0) { if (x === nx - 1) continue; j = i + 1; } else { if (!bas) continue; j = i + nx; }
             const tj = typ[j];
+            if (ti === AIR && tj === AIR && fac === 1) {   // air contre air, le cas le plus fréquent : même calcul que plus bas, en court
+              const dT = T[i] - T[j];
+              if (dT < 1e-4 && dT > -1e-4) continue;
+              const Q = kAir * cAir * dT, capJ = cAirHumide(j);
+              T[i] -= Q / capI; T[j] += Q / capJ;
+              if (e === 0) { iSuite = j; capSuite = capJ; }
+              continue;
+            }
             if (solFixe && terreI && (tj === SOL || tj === ROCHE)) continue;
             // sur le côté, de l'eau et une case d'air posée sur de l'eau : c'est la même surface d'eau,
             // déjà comptée par le dessus (sinon une ligne de surface à moitié vide perd deux fois plus)
@@ -1140,7 +1375,12 @@
             // pas sur deux : taux doublé ; si ce serait instable (eau-eau), deux échanges successifs
             if (fac !== 1) { if (k * fac <= 0.45) k *= fac; else reps = fac; }
             for (let rr = 0; rr < reps; rr++) {
-              const dT = T[i] - T[j];
+              let dT = T[i] - T[j];
+              // de l'eau enfermée (sans air où s'échapper) qui a dépassé sa réserve d'ébullition : elle ne
+              // reçoit de la chaleur que jusqu'à la température de ce qui la chauffe
+              // (elle n'en cède jamais comme si elle était plus chaude que 100 °C)
+              if (dT < 0 && ti === EAU && h[i] > hMax) dT = Math.min(0, dT + (h[i] - hMax) / C_EAU);
+              else if (dT > 0 && tj === EAU && h[j] > hMax) dT = Math.max(0, dT - (h[j] - hMax) / C_EAU);
               if (dT < 1e-4 && dT > -1e-4) break;
               // capacités qui règlent l'échange (l'air seul, sans sa vapeur : la vapeur ne rend pas
               // l'échange plus rapide) ; la variation de température, elle, tient compte de la vapeur
@@ -1153,21 +1393,32 @@
               const Qi = Q, Qj = Q;   // énergie que perd i, que reçoit j
               if (condI) { h[i] -= Qi / m[i]; T[i] = temperatureDe(ti, h[i]); }
               else if (ci !== Infinity) T[i] -= Qi / (ti === AIR ? cAirHumide(i) : ci);
+              else fixe(ti, Q);
               if (tj === EAU || tj === GLACE) { h[j] += Qj / m[j]; T[j] = temperatureDe(tj, h[j]); }
               else if (cj !== Infinity) T[j] += Qj / (tj === AIR ? cAirHumide(j) : cj);
+              else fixe(tj, -Q);
             }
           }
           // (l'air humide a une capacité plus grande : le même échange avec le reste de la pièce le
           // change moins de température)
-          if (ti === AIR) T[i] += rA * (tAmb[i] - T[i]) * (cAir / cAirHumide(i));
-          else if (terreI) T[i] = solFixe ? tAmb[i] : T[i] + rS * (tAmb[i] - T[i]);
-          else if (ti === VERRE) { if (rV > 0) T[i] += rV * (tAmb[i] - T[i]); }
+          if (ti === AIR) {
+            // (au contact d'un mur, d'un plafond : échange plus rapide)
+            const kA = murs > 0 && (x === 0 || x === nx - 1 || y === 0 || !bas) ? rA + murs : rA;
+            const Q = kA * (tAmb[i] - T[i]) * cAir;
+            T[i] += Q / capI; eMurs += Q;
+          } else if (terreI) {
+            const Q = (solFixe ? 1 : rS) * (tAmb[i] - T[i]);
+            if (Q !== 0) { T[i] = solFixe ? tAmb[i] : T[i] + Q; eSol += Q * (cSol + C_EAU * m[i]); }
+          } else if (ti === VERRE) { if (rV > 0) { const dT = rV * (tAmb[i] - T[i]); T[i] += dT; eMurs += dT * cVerre; } }
           else if (ocean && condI && ocean[i]) {
-            h[i] += rO * C_EAU * (tAmb[i] - T[i]);
+            const dh = rO * C_EAU * (tAmb[i] - T[i]);
+            h[i] += dh; eMurs += dh * m[i];
             T[i] = temperatureDe(ti, h[i]);
           }
         }
       }
+      const R = this.reg;
+      R.plaquesChaudes += eChaud; R.plaquesFroides += eFroid; R.sousSol += eSol; R.murs += eMurs;
     }
 
     // Courants de convection dans chaque masse d'eau liquide (aussi de côté) : l'eau chauffée d'un côté
@@ -1182,7 +1433,8 @@
       // mélangée : elle s'y réchauffe jusqu'à 100 °C et c'est là que naissent les bulles
       const chauffee = i => {
         const x = i % nx, Ti = T[i];
-        for (const j of [i + nx, i - nx, x > 0 ? i - 1 : -1, x < nx - 1 ? i + 1 : -1]) {
+        for (let e = 0; e < 4; e++) {
+          const j = e === 0 ? i + nx : e === 1 ? i - nx : e === 2 ? (x > 0 ? i - 1 : -1) : (x < nx - 1 ? i + 1 : -1);
           if (j < 0 || j >= n) continue;
           const tj = typ[j];
           if ((tj === CHAUD || tj === VERRE) && T[j] > Ti + 3) return true;
@@ -1192,7 +1444,7 @@
       for (let kk = 0; kk < L.length; kk++) {
         const i0 = L[kk];
         if (marque[i0] === stamp || !liquide(i0)) continue;
-        let sp = 0, nb = 0, sm = 0, sh = 0, hMin = Infinity, hMax = -Infinity;
+        let sp = 0, nb = 0, ng = 0, sm = 0, sh = 0, hMin = Infinity, hMax = -Infinity;
         pile[sp++] = i0; marque[i0] = stamp;
         while (sp > 0) {
           const i = pile[--sp], x = i % nx;
@@ -1201,12 +1453,38 @@
             const sens = Math.min(h[i], H_EBU);
             sm += m[i]; sh += m[i] * sens; if (sens < hMin) hMin = sens; if (sens > hMax) hMax = sens;
           }
+          // glace au contact de cette eau (rangée au bout de « membres »)
+          for (let e = 0; e < 4; e++) {
+            const j = e === 0 ? (x > 0 ? i - 1 : -1) : e === 1 ? (x < nx - 1 ? i + 1 : -1) : e === 2 ? i - nx : i + nx;
+            if (j >= 0 && j < n && typ[j] === GLACE && marque[j] !== stamp) { marque[j] = stamp; membres[n - 1 - ng++] = j; }
+          }
           if (x > 0 && marque[i - 1] !== stamp && liquide(i - 1)) { marque[i - 1] = stamp; pile[sp++] = i - 1; }
           if (x < nx - 1 && marque[i + 1] !== stamp && liquide(i + 1)) { marque[i + 1] = stamp; pile[sp++] = i + 1; }
           if (i >= nx && marque[i - nx] !== stamp && liquide(i - nx)) { marque[i - nx] = stamp; pile[sp++] = i - nx; }
           if (i + nx < n && marque[i + nx] !== stamp && liquide(i + nx)) { marque[i + nx] = stamp; pile[sp++] = i + nx; }
         }
-        if (nb < 2 || sm <= 0) continue;
+        if (nb < 1 || sm <= 0) continue;
+        const exces = sh / sm - L_F;   // J/g au-dessus de l'eau à 0 °C
+        if (ng > 0 && exces > 1e-9) {   // (eau à 0 °C : rien à céder, et pas de division par zéro)
+          // l'eau en mouvement cède sa chaleur à la glace qu'elle touche (même sur le côté) : tant
+          // qu'il reste de la glace, le bain reste proche de 0 °C (énergie conservée)
+          let Q = 0;
+          const donner = Math.min(0.5 * exces, 0.5 * exces * sm / ng);
+          for (let k = 0; k < ng; k++) {
+            const j = membres[n - 1 - k], q = Math.min(donner, Math.max(0, L_F - h[j]) * m[j]);
+            h[j] += q / m[j]; T[j] = temperatureDe(GLACE, h[j]); Q += q;
+          }
+          const part = Q / (exces * sm);
+          sh = 0; hMin = Infinity; hMax = -Infinity;
+          for (let k = 0; k < nb; k++) {
+            const i = membres[k], sens = Math.min(h[i], H_EBU);
+            h[i] -= part * (sens - L_F);
+            const s2 = Math.min(h[i], H_EBU);   // (relu : une réserve d'ébullition a pu repasser sous 100 °C)
+            sh += m[i] * s2; if (s2 < hMin) hMin = s2; if (s2 > hMax) hMax = s2;
+            T[i] = temperatureDe(EAU, h[i]);
+          }
+        }
+        if (nb < 2) continue;
         const ecart = (hMax - hMin) / C_EAU;   // en °C
         const a = Math.min(0.3, kM * ecart);
         if (a < 1e-4) continue;
@@ -1256,17 +1534,24 @@
     etats(fac = 1, deposer = true) {
       const L = this.actifs(), A = this.actifsLignes;
       const {n, nx, typ, drap, m, h, T, v, d, c, p} = this, r = this.r, cpt = this.compteurs;
+      // Les cases d'eau et de glace, dans l'ordre : les trois premiers parcours n'ont pas à revoir tout l'air
+      // (aucun d'eux ne change de l'air en eau ou en glace).
+      const M = this.mouillees || (this.mouillees = new Int32Array(n));
+      let nbM = 0;
+      for (let kk = 0; kk < L.length; kk++) { const i = L[kk], t = typ[i]; if (t === EAU || t === GLACE) M[nbM++] = i; }
       // Sites de bulles : dans une rangée de cases d'eau qui ont dépassé 100 °C (réserve d'ébullition),
       // la réserve se rassemble dans la case qui en a le plus : une bulle y naît dès qu'il y a de quoi,
       // au lieu que toutes les cases du fond bouillent ensemble bien plus tard (énergie conservée).
       if (r.sitesBulles) {
-        for (let kk = 0; kk < L.length; kk++) {
-          const i = L[kk];
+        for (let kk = 0; kk < nbM; kk++) {
+          const i = M[kk];
           if (typ[i] !== EAU || h[i] <= H_EBU || m[i] < 0.5) continue;
           const x = i % nx, Ri = (h[i] - H_EBU) * m[i];
           let j = -1, Rj = -1;
-          for (const k of [x > 0 ? i - 1 : -1, x < nx - 1 ? i + 1 : -1]) {
-            if (k < 0 || typ[k] !== EAU || h[k] <= H_EBU || m[k] < 0.5) continue;
+          for (let sens = -1; sens <= 1; sens += 2) for (let e = 1; e <= r.porteeSites; e++) {
+            const xk = x + sens * e, k = i + sens * e;
+            if (xk < 0 || xk >= nx || typ[k] !== EAU || m[k] < 0.5) break;   // (paroi, glace, bulle : pas au travers)
+            if (h[k] <= H_EBU) continue;
             const Rk = (h[k] - H_EBU) * m[k];
             if (Rk > Rj) { Rj = Rk; j = k; }
           }
@@ -1278,7 +1563,7 @@
         }
       }
       const hMax = H_EBU + L_V + 10 * r.cAir * 100;   // au-delà, une case qui ne peut pas bouillir rend l'énergie
-      for (let kk = 0; kk < L.length; kk++) { const i = L[kk];
+      for (let kk = 0; kk < nbM; kk++) { const i = M[kk];
         const t = typ[i];
         if (t === EAU && h[i] > hMax) {
           // case d'eau qui accumule de l'énergie sans pouvoir bouillir (bloquée) : l'excès va à l'eau
@@ -1288,7 +1573,7 @@
           for (const j of [i - nx, x > 0 ? i - 1 : -1, x < nx - 1 ? i + 1 : -1, i + nx]) {
             if (j < 0 || j >= n || fait) continue;
             if (typ[j] === EAU && h[j] < hMax) { h[j] += E / m[j]; T[j] = temperatureDe(EAU, h[j]); fait = true; }
-            else if (typ[j] === CHAUD && r.puissance === null) fait = true;
+            else if (typ[j] === CHAUD && r.puissance === null) { this.reg.plaquesChaudes -= E; fait = true; }
           }
           if (fait) h[i] = hMax;
         }
@@ -1307,11 +1592,23 @@
             const x = i % nx;
             for (const j of [i - nx, x > 0 ? i - 1 : -1, x < nx - 1 ? i + 1 : -1, i + nx]) {
               if (j < 0 || j >= n || typ[j] !== AIR) continue;
-              const mi = m[i], cj = r.cAir + r.chaleurVapeur * (v[j] + d[j]);
-              const E = mi * h[i] - mi * hVapeur(T[j]);   // énergie en plus de celle de la vapeur à la température de l'air
-              v[j] += mi; T[j] = Math.min(Math.max(T[j], 100), T[j] + E / (cj + r.chaleurVapeur * mi));
+              const mi = m[i], cj = this.capAir(j);
+              // (l'air ne dépasse pas 100 °C : l'énergie en plus va à une autre voisine, sinon on attend)
+              const Tmax = Math.max(T[j], 100), Ej = mi * (h[i] - hVapeur(T[j])), trop = Ej - (Tmax - T[j]) * (cj + C_EAU * mi);
+              if (trop > 0) {
+                let reste = trop;
+                for (const k of [i + nx, x > 0 ? i - 1 : -1, x < nx - 1 ? i + 1 : -1, i - nx]) {
+                  if (k < 0 || k >= n || k === j || reste <= 0) continue;
+                  // (une paroi n'en reçoit que ce qui la porte à 100 °C au plus)
+                  const q = typ[k] === EAU || (typ[k] === CHAUD && r.puissance === null) ? reste : typ[k] === VERRE ? Math.min(reste, Math.max(0, 100 - T[k]) * r.cVerre) : 0;
+                  if (q > 0) { this.ajouterEnergie(k, q); reste -= q; }
+                }
+                h[i] -= (trop - reste) / mi;
+                if (reste > 0) continue;
+              }
+              this.verserVapeur(j, mi, h[i]);
               cpt.ebullition += mi;
-              const Tj = T[j]; this.viderCase(i); T[i] = Tj;
+              this.viderCase(i, T[j]);
               break;
             }
           } else if (m[i] >= 0.2 && h[i] >= H_EBU + L_V + r.cAir * 100 / m[i]) {
@@ -1328,7 +1625,10 @@
             }
             if (reste > 0 && receveur >= 0) { h[receveur] += reste / m[receveur]; T[receveur] = temperatureDe(EAU, h[receveur]); reste = 0; }
             // sinon, contre une plaque à température imposée, elle la garde (la plaque est un thermostat)
-            if (reste > 0 && plaque) reste = 0;
+            if (reste > 0 && plaque) {
+              if (r.puissance === null) { this.reg.plaquesChaudes -= reste; reste = 0; }
+              else for (const j of [i + nx, x > 0 ? i - 1 : -1, x < nx - 1 ? i + 1 : -1, i - nx]) if (j >= 0 && j < n && typ[j] === CHAUD) { this.ajouterEnergie(j, reste); reste = 0; break; }
+            }
             if (reste > 5 * (r.cAir + r.chaleurVapeur * mi)) continue;   // pas de bulle trop chaude : attendre
             typ[i] = AIR; drap[i] = 0; m[i] = 0; h[i] = 0;
             v[i] = mi; d[i] = c[i] = p[i] = 0;
@@ -1340,7 +1640,7 @@
         }
       }
       // Échanges de vapeur à la surface de l'eau et de la glace
-      for (let kk = 0; kk < L.length; kk++) { const i = L[kk];
+      for (let kk = 0; kk < nbM; kk++) { const i = M[kk];
         const t = typ[i];
         if (t !== EAU && t !== GLACE) continue;
         const x = i % nx;
@@ -1356,7 +1656,9 @@
       }
       if (deposer) this.deposerSurFroid(fac);
       // Dans l'air : condensation (gouttelettes, givre), évaporation des gouttelettes, sublimation
-      const cAir0 = r.cAir, kv = r.chaleurVapeur, bords = r.bordsSolides, depot = r.depotGouttelettes;
+      const ech = r.echelleVapeur, vDetente = (ech < 1 ? 1.02 : 2) * ech, dC = C_EAU - C_GLACE;   // dC : ce que perd la capacité quand de l'eau devient du givre
+      this.visitesDetente = 0;
+      const cAir0 = r.cAir, bords = r.bordsSolides, depot = r.depotGouttelettes;
       for (let kk = 0; kk < L.length; kk++) { const i = L[kk];
         if (typ[i] !== AIR) continue;
         const Ti = T[i];
@@ -1376,10 +1678,11 @@
             if (typ[i] === EAU) { cpt.condensationLiquide += vi; continue; }
           }
         }
-        const cAir = cAir0 + kv * (v[i] + d[i] + p[i]) + (kv > 0 ? C_GLACE * c[i] : 0);   // l'air de la case, avec sa vapeur, ses gouttelettes, sa pluie, son givre
-        const sL = satLiquide(Ti);
+        if (v[i] > vDetente && Ti > 90 && !(i >= nx && typ[i - nx] === EAU)) this.detendre(i);
+        const sL = ech * lireTable(TAB_L, Ti);
         // rien à faire : ni gouttelettes ni givre, et vapeur sous la saturation (sur la glace si T < 0)
-        if (d[i] === 0 && c[i] === 0 && v[i] <= (Ti >= 0 ? sL : satGlace(Ti))) continue;
+        if (d[i] === 0 && c[i] === 0 && v[i] <= (Ti >= 0 ? sL : ech * lireTable(TAB_S, Ti))) continue;
+        const cAir = cAir0 + C_EAU * (v[i] + d[i] + p[i]) + C_GLACE * c[i];   // l'air de la case, avec sa vapeur, ses gouttelettes, sa pluie, son givre
         const x = i % nx;
         let solide = false, liquide = false, tj, tSol = Infinity;   // tSol : la surface solide touchée la plus froide
         if (i >= nx) { tj = typ[i - nx]; if (tj === EAU) liquide = true; else if (tj !== AIR) { solide = true; if (T[i - nx] < tSol) tSol = T[i - nx]; } } else solide = solide || bords;
@@ -1389,20 +1692,20 @@
         const surfaceGelee = tSol < 0;   // le givre déposé sur une surface sous 0 °C ne fond pas
         if (Ti < 0 && solide) {
           // contre une surface sous 0 °C : condensation solide (givre)
-          const s = satGlace(Ti), ecart = v[i] - s;
+          const s = ech * lireTable(TAB_S, Ti), ecart = v[i] - s;
           const Lat = L_F + L_V;
           if (ecart > 0) {
             // (la chaleur libérée ne porte pas l'air au-dessus de 0 °C, ni, plus bas, au-dessus de 100 °C :
             // sans pression, une vapeur très concentrée reste en partie sursaturée au lieu de chauffer l'air)
-            const q = Math.min(0.8 * ecart / (1 + Lat / cAir * penteTable(TAB_S, Ti)), Math.max(0, -Ti) * cAir / Lat);
-            v[i] -= q; c[i] += q; T[i] += Lat * q / cAir; cpt.condensationSolide += q;
+            const q = Math.min(0.8 * ecart / (1 + Lat / cAir * ech * penteTable(TAB_S, Ti)), Math.max(0, -Ti) * cAir / Lat);
+            v[i] -= q; c[i] += q; T[i] += (Lat + dC * Ti) * q / (cAir - dC * q); cpt.condensationSolide += q;
           } else if (c[i] > 0) {
-            const q = Math.min(c[i], -0.8 * ecart / (1 + Lat / cAir * penteTable(TAB_S, Ti)), 2 * cAir / Lat);
-            c[i] -= q; v[i] += q; T[i] -= Lat * q / cAir; cpt.sublimation += q;
+            const q = Math.min(c[i], -0.8 * ecart / (1 + Lat / cAir * ech * penteTable(TAB_S, Ti)), 2 * cAir / Lat);
+            c[i] -= q; v[i] += q; T[i] -= (Lat + dC * Ti) * q / (cAir + dC * q); cpt.sublimation += q;
           }
           if (d[i] > 0) {   // les gouttelettes gèlent sur la surface froide (givre)
-            const q = Math.min(d[i], 0.2 * d[i] + 1e-6);
-            d[i] -= q; c[i] += q; T[i] += L_F * q / cAir; cpt.solidification += q;
+            const C = this.capAir(i), q = Math.min(d[i], 0.2 * d[i] + 1e-6);
+            d[i] -= q; c[i] += q; T[i] += (L_F + dC * T[i]) * q / (C - dC * q); cpt.solidification += q;
           }
           if (c[i] >= r.seuilGivre) this.condenserCase(i, GLACE, GIVRE);
           continue;
@@ -1411,11 +1714,11 @@
         if (c[i] > 0 && !surfaceGelee) {
           if (Ti >= 0) {   // givre qui fond (fusion) en gouttelettes
             const q = Math.min(c[i], 0.2 * c[i] + 1e-6, 2 * cAir / L_F);
-            c[i] -= q; d[i] += q; T[i] -= L_F * q / cAir; cpt.fusion += q;
+            c[i] -= q; d[i] += q; T[i] -= (L_F + dC * Ti) * q / (cAir + dC * q); cpt.fusion += q;
           } else {          // givre loin de toute surface : il se sublime ou grossit
-            const ecart = v[i] - satGlace(Ti);
+            const ecart = v[i] - ech * lireTable(TAB_S, Ti);
             const q = Math.max(-c[i], Math.min(v[i], 0.5 * ecart, Math.max(0, -Ti) * cAir / (L_F + L_V)));   // (le givre ne porte pas l'air au-dessus de 0 °C)
-            c[i] += q; v[i] -= q; T[i] += (L_F + L_V) * q / cAir;
+            c[i] += q; v[i] -= q; T[i] += (L_F + L_V + dC * Ti) * q / (cAir - dC * q);
             if (q < 0) cpt.sublimation -= q; else cpt.condensationSolide += q;
           }
         }
@@ -1426,9 +1729,20 @@
         if (liquide) {
           const ecart = v[i] - sL;
           if (d[i] > 0 && ecart < 0) {
-            let q = -0.8 * ecart / (1 + L_V / cAir * penteTable(TAB_L, Ti));
+            let q = -0.8 * ecart / (1 + L_V / cAir * ech * penteTable(TAB_L, Ti));
             if (q >= d[i] || d[i] < 1e-12) q = d[i];
-            d[i] -= q; v[i] += q; T[i] -= L_V * q / cAir; cpt.evaporation += q;
+            d[i] -= q; v[i] += q; T[i] -= L_V * q / this.capAir(i); cpt.evaporation += q;
+          } else if (ecart > 0 && r.pieceFermee) {
+            // bac à sable : air un peu plus froid que l'eau chaude qu'il touche : sa vapeur en trop se condense, et cette
+            // eau rejoint aussitôt l'eau voisine (pas de brume posée sur l'eau) ; la chaleur libérée reste dans l'air
+            const j = i + nx < n && typ[i + nx] === EAU ? i + nx : x > 0 && typ[i - 1] === EAU ? i - 1 : x < nx - 1 && typ[i + 1] === EAU ? i + 1 : i - nx;
+            const q = Math.min(0.8 * ecart / (1 + L_V / cAir * ech * penteTable(TAB_L, Ti)), Math.max(0, 100 - Ti) * cAir / L_V, Math.max(0, 1.25 - m[j]));
+            if (q > 0) {
+              const C = this.capAir(i), Tc = T[i];   // (l'eau condensée part à la température de l'air de la case)
+              v[i] -= q; T[i] += L_V * q / (C - C_EAU * q);
+              h[j] = (h[j] * m[j] + q * hLiquide(Tc)) / (m[j] + q); m[j] += q; T[j] = temperatureDe(EAU, h[j]);
+              cpt.condensationLiquide += q;
+            }
           }
           continue;
         }
@@ -1438,14 +1752,57 @@
         }
         const ecart = v[i] - sL;
         if (ecart > 0) {
-          const q = Math.min(0.8 * ecart / (1 + L_V / cAir * penteTable(TAB_L, Ti)), Math.max(0, 100 - Ti) * cAir / L_V);
-          v[i] -= q; d[i] += q; T[i] += L_V * q / cAir; cpt.condensationLiquide += q;
+          const q = Math.min(0.8 * ecart / (1 + L_V / cAir * ech * penteTable(TAB_L, Ti)), Math.max(0, 100 - T[i]) * cAir / L_V);
+          v[i] -= q; d[i] += q; T[i] += L_V * q / this.capAir(i); cpt.condensationLiquide += q;
         } else if (d[i] > 0) {
-          let q = -0.8 * ecart / (1 + L_V / cAir * penteTable(TAB_L, Ti));
+          let q = -0.8 * ecart / (1 + L_V / cAir * ech * penteTable(TAB_L, Ti));
           if (q >= d[i] || d[i] < 1e-12) q = d[i];
-          d[i] -= q; v[i] += q; T[i] -= L_V * q / cAir; cpt.evaporation += q;
+          d[i] -= q; v[i] += q; T[i] -= L_V * q / this.capAir(i); cpt.evaporation += q;
         }
       }
+      if (r.pieceFermee && deposer) this.deposerSurMurs(fac);
+    }
+
+    // Une bulle qui sort du liquide se dilate : sa vapeur occupe d'un coup plusieurs cases d'air,
+    // de proche en proche vers le haut et les côtés, jusqu'à ce que chacune n'en porte pas plus que de
+    // l'air saturé à 100 °C. Dans un volume fermé trop petit, le reste attend dans la case (surpression).
+    detendre(i0) {
+      const {nx, n, typ, v, T, pile, marqueEau: marque} = this, plein = this.r.echelleVapeur;
+      if (this.visitesDetente > 4000) return;
+      const stamp = ++this.tamponEau;
+      let reste = v[i0] - plein, fin = 0;
+      const total = reste;
+      pile[fin++] = i0; marque[i0] = stamp;
+      for (let k = 0; k < fin && k < 1200 && reste > 0; k++) {
+        const i = pile[k], x = i % nx;
+        this.visitesDetente++;
+        // (une case déjà très chaude n'en prend que ce que l'air sature à sa propre température)
+        const place = (T[i] > 90 ? Math.min(plein, this.satL(T[i])) : plein) - v[i];
+        if (k > 0 && place > 0) {
+          const q = Math.min(reste, place);
+          this.verserVapeur(i, q, hVapeur(T[i0])); reste -= q;
+        }
+        for (const j of [i - nx, x > 0 ? i - 1 : -1, x < nx - 1 ? i + 1 : -1, i + nx]) {
+          if (j < 0 || j >= n || marque[j] === stamp || typ[j] !== AIR) continue;
+          marque[j] = stamp; pile[fin++] = j;
+        }
+      }
+      v[i0] -= total - reste;   // (elle part à la température de la case, qui ne change donc pas)
+    }
+
+    // Pièce fermée : au contact des murs et du plafond plus froids que l'air, la vapeur en excès se
+    // condense en buée (condensation liquide) ; la chaleur libérée part dans le mur (comptée dehors).
+    deposerSurMurs(fac) {
+      const {nx, ny, typ, T, v, d, p, tAmb} = this, k = Math.min(0.8, this.r.depotSurface * fac), cpt = this.compteurs;
+      const deposer = i => {
+        if (typ[i] !== AIR || tAmb[i] < 0) return;   // (mur sous 0 °C : le givre se forme dans l'air refroidi, voir etats)
+        if (T[i] > tAmb[i]) {
+          const q = k * (v[i] - this.satL(tAmb[i]));
+          if (q > 0) { v[i] -= q; p[i] += q; this.reg.murs -= L_V * q; cpt.condensationLiquide += q; }
+        }
+      };
+      for (let x = 0; x < nx; x++) { deposer(x); if (ny > 1) deposer((ny - 1) * nx + x); }
+      for (let y = 1; y < ny - 1; y++) { deposer(y * nx); if (nx > 1) deposer(y * nx + nx - 1); }
     }
 
     // Dépôt sur une surface froide (paroi, plaque froide, sol, roche) : la vapeur de l'air qui la
@@ -1464,14 +1821,14 @@
         // d'abord : touche-t-elle de l'air plus chaud qu'elle ? (la plupart des cases de roche : non)
         if (!((i >= nx && typ[i - nx] === AIR && T[i - nx] > Ts) || (i + nx < n && typ[i + nx] === AIR && T[i + nx] > Ts)
           || (x > 0 && typ[i - 1] === AIR && T[i - 1] > Ts) || (x < nx - 1 && typ[i + 1] === AIR && T[i + 1] > Ts))) continue;
-        const gele = Ts < 0, s = gele ? satGlace(Ts) : satLiquide(Ts), Lat = gele ? L_F + L_V : L_V;
+        const gele = Ts < 0, s = gele ? this.satS(Ts) : this.satL(Ts);
         for (let e = 0; e < 4; e++) {
           const j = e === 0 ? i - nx : e === 1 ? i + nx : e === 2 ? (x > 0 ? i - 1 : -1) : (x < nx - 1 ? i + 1 : -1);
           if (j < 0 || j >= n || typ[j] !== AIR || T[j] <= Ts) continue;
           const ex = v[j] - s;
           if (ex <= 0) continue;
           // (la chaleur libérée ne porte pas la surface au-dessus de la température de l'air qui la touche)
-          const C = this.capa(i);
+          const C = this.capa(i), Lat = gele ? L_F + L_V + (C_EAU - C_GLACE) * T[j] : L_V;   // (l'eau déposée reste à la température de l'air)
           const q = Math.min(k * ex, C === Infinity ? Infinity : Math.max(0, T[j] - T[i]) * C / Lat);
           if (q <= 0) continue;
           v[j] -= q;
@@ -1487,15 +1844,19 @@
     surface(i, j) {
       const {typ, m, h, T, v} = this, r = this.r, cpt = this.compteurs;
       const liquide = typ[i] === EAU;
+      if (liquide && h[i] > H_EBU + L_V) return;   // de quoi bouillir en entier : c'est l'ébullition qui la vaporise (voir etats)
       const Ti = T[i];
-      let s = liquide ? satLiquide(Ti) : satGlace(Ti);
+      let s = liquide ? this.satL(Ti) : this.satS(Ti);
       // Cycle de l'eau : l'air au-dessus de la mer est vite brassé ; l'évaporation s'arrête quand
       // l'air touché approche de sa propre saturation (pas de brouillard posé sur l'océan).
-      if (r.plafondAir > 0 && liquide) { const sa = r.plafondAir * satLiquide(T[j]); if (sa < s) s = sa; }
+      // de la vapeur à 100 °C au-dessus d'eau à 100 °C (bulle, vapeur qui sort du liquide) est en équilibre
+      // avec elle : elle ne s'y recondense pas, sauf si elle s'entasse dans un volume fermé
+      if (liquide && v[j] > s && v[j] <= 1 && Ti >= 99 && T[j] >= 99) return;
+      if (r.plafondAir > 0 && liquide) { const sa = r.plafondAir * this.satL(T[j]); if (sa < s) s = sa; }
       const ecart = s - v[j];
       const mi = m[i];
       const Ci = (liquide ? C_EAU : C_GLACE) * mi, phi = Ci / (Ci + r.cAir);   // part prise à l'eau
-      const L = Math.max(0, hVapeur(Ti) - h[i]);   // énergie par gramme pour passer de la case à la vapeur
+      const L = hVapeur(Ti) - h[i];   // énergie par gramme pour passer de la case à la vapeur
       if (ecart > 0) {
         // l'évaporation est limitée par le départ de la vapeur loin de la surface : son débit
         // plafonne (sinon, près de 100 °C, elle prendrait toute l'énergie avant l'ébullition)
@@ -1522,35 +1883,30 @@
         if (liquide) cpt.evaporation += q; else cpt.sublimation += q;
         if (reste <= 1e-9) {
           // la case est épuisée : tout ce qui reste passe dans l'air
-          v[j] += mi;
-          T[j] -= L * mi / (r.cAir + r.chaleurVapeur * v[j]);
-          const Tair = T[j];
-          this.viderCase(i);
-          T[i] = Tair;
+          this.verserVapeur(j, mi, h[i]);
+          this.viderCase(i, T[j]);
           return;
         }
         v[j] += q;
         h[i] -= eCase / reste;
         m[i] = reste;
         T[i] = temperatureDe(typ[i], h[i]);
-        const cJ = r.cAir + r.chaleurVapeur * (v[j] - q);
-        T[j] -= eAir / cJ;
         // la vapeur sort à la température de l'eau : en se mélangeant à l'air, elle le réchauffe
         // (ou le refroidit) — l'énergie est comptée : la vapeur est ensuite à la température de l'air
-        if (liquide && r.chaleurVapeur > 0) T[j] += q * r.chaleurVapeur * (Ti - T[j]) / (cJ + q * r.chaleurVapeur);
+        T[j] += (C_EAU * q * (Ti - T[j]) - eAir) / this.capAir(j);
       } else if (ecart < 0) {
         // condensation sur l'eau (ou la glace) ; une case ne se remplit pas au-delà de 1,25
         const q = Math.min(v[j], -ecart * (liquide ? r.kEvap : r.kSubl) * 2, -0.5 * ecart, 1.25 - mi);
         if (q <= 0) return;
         v[j] -= q;
-        if (r.chaleurVapeur > 0) {
-          // la vapeur (à la température de l'air) se condense sur l'eau ou la glace et lui donne toute
-          // son énergie ; l'air perd seulement la capacité de cette vapeur (sa température ne change pas)
-          h[i] = (h[i] * mi + q * hVapeur(T[j])) / (mi + q);
-        } else {
-          const E = q * L;
-          h[i] = (h[i] * mi + q * h[i] + phi * E) / (mi + q);
-          T[j] += (1 - phi) * E / r.cAir;
+        {
+          // la vapeur (à la température de l'air) se condense sur l'eau ou la glace et lui donne son
+          // énergie ; une très petite quantité d'eau n'en garde que sa part, le reste chauffe l'air
+          // (sans le porter au-dessus de 100 °C)
+          const E = q * (hVapeur(T[j]) - h[i]), Cj = this.capAir(j);
+          const eAir = Math.max(0, Math.min((1 - phi) * E, Math.max(0, 100 - T[j]) * Cj));   // (jamais refroidi par une condensation)
+          h[i] += (E - eAir) / (mi + q);
+          T[j] += eAir / Cj;
         }
         m[i] = mi + q;
         T[i] = temperatureDe(typ[i], h[i]);
@@ -1582,8 +1938,8 @@
         if (a >= 0 && typ[a] === EAU && m[i] < cap && !(ocean && ocean[a])) {
           let q = Math.min(m[a], (r.kInfiltration * fac) * (cap - m[i]) * 4);
           if (m[a] - q < 1e-6) q = m[a];
-          m[i] += q; m[a] -= q; cpt.infiltration += q; this.infiltrationRecente[i] += q;
-          if (m[a] <= 0) { const Ta = T[a]; this.viderCase(a); T[a] = Ta; }
+          this.mouillerSol(i, q, h[a]); m[a] -= q; cpt.infiltration += q; this.infiltrationRecente[i] += q;
+          if (m[a] <= 0) this.viderCase(a);
         }
         // l'eau du sol descend, d'autant plus vite que le sol est mouillé (un sol sec retient l'eau) :
         // après une averse, on voit un front d'humidité descendre
@@ -1591,15 +1947,15 @@
         if (b < n && typ[b] === SOL && m[b] < cap && m[i] > 0) {
           const f = m[i] / cap;
           const q = Math.min(m[i] * f * f * (r.kSolBas * fac), cap - m[b]);
-          m[i] -= q; m[b] += q;
+          m[i] -= q; this.mouillerSol(b, q, hLiquide(T[i]));
         }
         // … goutte du plafond d'une cavité (l'eau qui traverse la roche fissurée y tombe)…
         if (b < n && typ[b] === AIR && m[i] > 0.5 * cap && r.hautSol && ((b / nx) | 0) > r.hautSol[x]) {
           const q = (r.kSolBas * fac) * (m[i] - 0.5 * cap);
-          m[i] -= q; p[b] += q; cpt.goutteCavite += q;
+          m[i] -= q; this.verserPluie(b, q, hLiquide(T[i])); cpt.goutteCavite += q;
         }
         // … se répand un peu dans le sol non saturé…
-        if (x < nx - 1 && typ[i + 1] === SOL) { const q = (r.kSolCote * fac) * (m[i] - m[i + 1]); m[i] -= q; m[i + 1] += q; }
+        if (x < nx - 1 && typ[i + 1] === SOL) { const q = (r.kSolCote * fac) * (m[i] - m[i + 1]); if (q > 0) { m[i] -= q; this.mouillerSol(i + 1, q, hLiquide(T[i])); } else if (q < 0) { m[i + 1] += q; this.mouillerSol(i, -q, hLiquide(T[i + 1])); } }
         // … et, dans la nappe, s'écoule lentement vers le bas de la pente
         if (haut && m[i] > plein) {
           for (let e = -1; e <= 1; e += 2) {
@@ -1608,7 +1964,7 @@
             const j = i + e;
             if (typ[j] !== SOL || m[j] >= cap) continue;
             const q = Math.min((r.kNappe * fac) * (m[i] - m[j]), cap - m[j]);
-            if (q > 0) { m[i] -= q; m[j] += q; }
+            if (q > 0) { m[i] -= q; this.mouillerSol(j, q, hLiquide(T[i])); }
           }
         }
         // source : une case saturée qui touche l'air, au-dessus de la roche (là où la couche de sol
@@ -1623,7 +1979,7 @@
             const q = Math.min(permisSource, (r.kSource * fac) * (m[i] - 0.9 * cap));
             if (q <= 0) continue;
             permisSource -= q;
-            m[i] -= q; p[j] += q; cpt.source += q;
+            m[i] -= q; this.verserPluie(j, q, hLiquide(T[i])); cpt.source += q;
             this.accumulerPluie(j);
           }
         }
@@ -1637,7 +1993,7 @@
           const q = Math.min(m[i] - plein, (r.kProfond * fac) * (ep - 2) * cap);   // la case du fond reste saturée
           if (q > 0) {
             // mise de côté, puis répartie à la fin sur toute la surface de la mer au vent
-            profondM += q; profondH += q * hLiquide(Math.max(0, T[i]));
+            profondM += q; profondH += q * hLiquide(T[i]);
             m[i] -= q; cpt.versOcean += q; cpt.profond += q;
           }
         }
@@ -1647,17 +2003,17 @@
             if (j < 0 || j >= n || typ[j] !== EAU || !ocean[j]) continue;
             const q = (r.kSortieSol * fac) * m[i];
             const mj = m[j];
-            h[j] = (h[j] * mj + q * hLiquide(Math.max(0, T[i]))) / (mj + q);
+            h[j] = (h[j] * mj + q * hLiquide(T[i])) / (mj + q);
             m[j] = mj + q; T[j] = temperatureDe(EAU, h[j]);
             m[i] -= q; cpt.versOcean += q;
           }
         }
         // le sol mouillé s'évapore un peu
         if (a >= 0 && typ[a] === AIR && m[i] > 0) {
-          const manque = satLiquide(T[a]) - v[a];
+          const manque = this.satL(T[a]) - v[a];
           if (manque > 0) {
             const q = Math.min(m[i], (r.kEvapSol * fac) * manque * (m[i] / cap), r.cAir / L_V);
-            m[i] -= q; v[a] += q; T[a] -= L_V * q / r.cAir; cpt.evaporation += q;
+            m[i] -= q; this.verserVapeur(a, q, hLiquide(T[i])); cpt.evaporation += q;
           }
         }
       }
@@ -1670,11 +2026,10 @@
         if (haut >= 0) {
           let q = Math.min(m[haut] * 0.5, r.kCavite * fac * masse);
           if (m[haut] - q < 1e-6) q = m[haut];
-          const Ti = T[haut];
           m[haut] -= q;
-          p[cav.sortie] += q;
+          this.verserPluie(cav.sortie, q, h[haut]);
           cpt.resurgence += q;
-          if (m[haut] < 1e-6) { this.viderCase(haut); T[haut] = Ti; }
+          if (m[haut] <= 0) this.viderCase(haut);
           this.accumulerPluie(cav.sortie);
         }
       }
@@ -1837,11 +2192,13 @@
             if (x < 0 || y < 0 || x >= nx || y >= ny) continue;
             const j = y * nx + x;
             if (typ[j] !== AIR) continue;
-            this.p[j] += m[i0] - 1; m[i0] = 1;
+            // (sa réserve d'ébullition, s'il y en a une, reste dans la case : l'air n'est pas surchauffé)
+            const q = m[i0] - 1, hq = Math.min(h[i0], H_EBU);
+            this.verserPluie(j, q, hq); h[i0] += q * (h[i0] - hq); m[i0] = 1;
             break;
           }
         }
-        if (m[i0] > 1.25) { this.horsChamp += m[i0] - 1; m[i0] = 1; }
+        if (m[i0] > 1.25) { this.reg.vapeurSortie -= (m[i0] - 1) * h[i0]; this.horsChamp += m[i0] - 1; m[i0] = 1; }
       }
     }
 
@@ -1856,18 +2213,19 @@
       for (const j of [a - nx, x > 0 ? a - 1 : -1, x < nx - 1 ? a + 1 : -1]) if (j >= 0 && typ[j] === AIR) { place = j; break; }
       if (place < 0 && vap + dd + cc + pp > 0.25) {
         // l'air de cette case n'a nulle part où aller : l'eau en trop y tombe en pluie (masse conservée)
-        const q = mi - 1;
-        this.p[a] += q; m[i] = 1;
+        const q = mi - 1, hq = Math.min(h[i], H_EBU);
+        this.verserPluie(a, q, hq); h[i] += q * (h[i] - hq); m[i] = 1;
         return;
       }
+      if (place >= 0) this.verserContenuAir(a, place);
       this.v[a] = 0; this.d[a] = 0; this.c[a] = 0; this.p[a] = 0;
+      this.reg.air -= this.r.cAir * Ta;   // l'air de la case s'en va
       const q = Math.min(mi - 1, 1);   // (au plus une case pleine ; le reste au tour suivant)
       typ[a] = t; drap[a] = drap[i]; m[a] = q; h[a] = h[i]; T[a] = T[i];
       m[i] = mi - q;
-      if (place >= 0) { v[place] += vap; this.d[place] += dd; this.c[place] += cc; this.p[place] += pp; }
-      else {
+      if (place < 0) {
         const extra = vap + dd + cc + pp;
-        h[a] = (h[a] * q + vap * hVapeur(Ta) + (dd + pp) * hLiquide(Math.max(0, Ta)) + cc * C_GLACE * Math.min(0, Ta)) / (q + extra);
+        h[a] = (h[a] * q + vap * hVapeur(Ta) + (dd + pp) * hLiquide(Ta) + cc * C_GLACE * Ta) / (q + extra);
         m[a] = q + extra; T[a] = temperatureDe(t, h[a]);
       }
     }
